@@ -55,7 +55,7 @@ Not included: extensions, debugger, Git view, language servers, folding, split v
 | `src/feedback.c` | Feedback box |
 | `src/update.c` | Looking for a new version and installing it |
 | `src/net.c` | Web requests for feedback and updates |
-| `src/version.h` | The version. Release it on GitHub with the same number, for example `v1.1` |
+| `src/version.h` | The version. Release it on GitHub with the same number, for example `v0.2` |
 | `src/term.c` | Terminal |
 | `src/ui.c` | Drawing |
 | `src/main.c` | Keys, mouse, commands, session |
