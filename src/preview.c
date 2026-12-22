@@ -90,9 +90,9 @@ static void pv_update(void)                     /* a moment after typing, or aft
 static void pv_device(int d) { if (d == pvDev) return; pvDev = d; if (pvReady) be_device(); SetTimer(wnd, T_IDLE, 1000, 0); redraw(); }
 static void pv_sizes(void)
 {
-    HMENU m = CreatePopupMenu(); int i, k, c; WCHAR s[80]; POINT p; static const int g[] = { G_DESKTOP, G_TABLET, G_PHONE };
-    for (k = 0; k < 3; k++) { if (k) AppendMenuW(m, MF_SEPARATOR, 0, 0); for (i = 0; i < 4; i++) { _snwprintf(s, 80, L"%s\t%d x %d", screens[k][i].name, screens[k][i].w, screens[k][i].h); AppendMenuW(m, MF_STRING | (k == pvDev && i == pvPick[k] ? MF_CHECKED : 0), 1 + k * 4 + i, s); if (!(k == pvDev && i == pvPick[k])) menu_icon(m, g[k], 0); } }
-    p.x = pvSizeR.left; p.y = pvSizeR.bottom + S(2); ClientToScreen(wnd, &p); hot.id = 0; tipOn = 0; c = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY, p.x, p.y, 0, wnd, 0); DestroyMenu(m); if (c) { c--; pvPick[c / 4] = c % 4; pv_device(c / 4); SetTimer(wnd, T_IDLE, 1000, 0); } redraw();
+    HMENU m = CreatePopupMenu(); int i, k, c; WCHAR s[80]; static const int g[] = { G_DESKTOP, G_TABLET, G_PHONE };
+    for (k = 0; k < 3; k++) { if (k) AppendMenuW(m, MF_SEPARATOR, 0, 0); for (i = 0; i < 4; i++) { _snwprintf(s, 80, L"%s\t%d x %d", screens[k][i].name, screens[k][i].w, screens[k][i].h); AppendMenuW(m, MF_STRING | (k == pvDev && i == pvPick[k] ? MF_CHECKED : 0), 1 + k * 4 + i, s); if (!(k == pvDev && i == pvPick[k])) menu_icon(m, g[k]); } }
+    c = show_menu(m, pvSizeR.left, pvSizeR.bottom + S(4)); if (c) { c--; pvPick[c / 4] = c % 4; pv_device(c / 4); SetTimer(wnd, T_IDLE, 1000, 0); } redraw();
 }
 static void pv_click(int a)
 {
@@ -105,7 +105,7 @@ static void draw_preview(int x, int y, int w, int h)
     static const struct { int g; const WCHAR *name, *tip; } b[] = { { G_DESKTOP, L"Desktop", L"Show as on a computer" }, { G_TABLET, L"Tablet", L"Show as on a tablet" }, { G_PHONE, L"Mobile", L"Show as on a phone" } };
     int i, names = w >= S(500), bw = names ? S(86) : S(32), bx = x + S(10), by = y + S(4), bh = S(27), right = x + w - S(8), vw, vh, aw, ah, gap = pvDev ? S(14) : 0, edge = pvDev ? S(7) : 0, tw; double k, d = dpi / 96.0; WCHAR s[60];
     box(x, y, w, h, C_SIDE); zone(x, y, w, h, Z_DEAD, 8);
-    card(bx, by, 3 * bw + 2, bh, S(6), C_TAB, RGB(75,75,78));
+    soft(bx, by, 3 * bw + 2, bh, S(6), C_GROUP, 255);
     for (i = 0; i < 3; i++) {
         int cx = bx + 1 + i * bw, over = zone(cx, by, bw, bh, Z_PV, i), on = i == pvDev; COLORREF c = on || over ? C_WHITE : RGB(170,170,170); tip(b[i].tip); if (on || over) soft(cx + S(2), by + S(2), bw - S(4), bh - S(4), S(4), on ? C_STATUS : RGB(70,70,74), 255);
         if (names) { glyph(F_TINY, c, cx + S(8), by, S(16), bh, b[i].g); text(F_UI, c, cx + S(29), by, bw - S(30), bh, b[i].name, -1, 0); } else glyph(F_TINY, c, cx, by, bw, bh, b[i].g);

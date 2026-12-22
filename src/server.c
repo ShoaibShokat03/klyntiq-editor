@@ -222,12 +222,12 @@ static void port_note(int port, WCHAR *out, int *busy)      /* "free", or which 
 }
 static void port_menu(void)
 {
-    static const int usual[] = { 3000, 3001, 4000, 5000, 5173, 5500, 5501, 8000, 8080, 8888, 9000, 0 }; int list[14], n = 0, i, now = server_port(), on = server_on(), busy, c; HMENU m = CreatePopupMenu(); POINT p; WCHAR s[120], t[60];
+    static const int usual[] = { 3000, 3001, 4000, 5000, 5173, 5500, 5501, 8000, 8080, 8888, 9000, 0 }; int list[14], n = 0, i, now = server_port(), on = server_on(), busy, c; HMENU m = CreatePopupMenu(); WCHAR s[120], t[60];
     for (i = 0; usual[i]; i++) { if (now < usual[i] && (!n || list[n - 1] < now)) list[n++] = now; list[n++] = usual[i]; } if (list[n - 1] < now) list[n++] = now;
-    if (on) { AppendMenuW(m, MF_STRING, 1, L"Open in the browser\tCtrl+F5"); menu_icon(m, G_OUT, 0); AppendMenuW(m, MF_STRING, 2, L"Copy the address"); menu_icon(m, G_COPY, 0); AppendMenuW(m, MF_STRING, 3, L"Stop the server"); menu_icon(m, G_STOP, 0); AppendMenuW(m, MF_SEPARATOR, 0, 0); }
-    AppendMenuW(m, MF_STRING | MF_GRAYED, 0, on ? L"Move the server to port" : L"Start the server on port");
-    for (i = 0; i < n; i++) { port_note(list[i], t, &busy); _snwprintf(s, 120, L"%d\t%s", list[i], t); AppendMenuW(m, MF_STRING | (busy ? MF_GRAYED : 0) | (list[i] == now ? MF_CHECKED : 0), 10 + i, s); }
-    AppendMenuW(m, MF_SEPARATOR, 0, 0); AppendMenuW(m, MF_STRING, 4, L"Another port..."); menu_icon(m, 0xE70F, 0);
-    if (portR.right > portR.left) { p.x = portR.left; p.y = portR.bottom + S(2); } else { p.x = W - S(280); p.y = S(66); } ClientToScreen(wnd, &p); hot.id = 0; tipOn = 0; c = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY, p.x, p.y, 0, wnd, 0); DestroyMenu(m); redraw();
+    if (on) { AppendMenuW(m, MF_STRING, 1, L"Open in the browser\tCtrl+F5"); menu_icon(m, G_OUT); AppendMenuW(m, MF_STRING, 2, L"Copy the address"); menu_icon(m, G_COPY); AppendMenuW(m, MF_STRING, 3, L"Stop the server"); menu_icon(m, G_STOP); AppendMenuW(m, MF_SEPARATOR, 0, 0); }
+    AppendMenuW(m, MF_STRING | MF_GRAYED, 0, on ? L"Move the server to port" : L"Start the server on port"); menu_look(m, 0, 3);
+    for (i = 0; i < n; i++) { port_note(list[i], t, &busy); _snwprintf(s, 120, L"%d\t%s", list[i], t); AppendMenuW(m, MF_STRING | (busy ? MF_GRAYED : 0) | (list[i] == now ? MF_CHECKED : 0), 10 + i, s); menu_look(m, 0, busy ? 2 : 1); }
+    AppendMenuW(m, MF_SEPARATOR, 0, 0); AppendMenuW(m, MF_STRING, 4, L"Another port..."); menu_icon(m, 0xE70F);
+    portOpen = 1; redraw(); UpdateWindow(wnd); c = portR.right > portR.left ? show_menu(m, -portR.right, portR.bottom + S(4)) : show_menu(m, -(W - S(16)), S(66)); portOpen = 0; redraw();
     if (c == 1) { if (D) focusAt = AT_TEXT; setOn = 0; run_command(C_SERVE); } else if (c == 2) { _snwprintf(s, 120, L"http://localhost:%d/", now); to_clip(s, lstrlenW(s)); say(L"Address copied"); } else if (c == 3) stop_server(); else if (c == 4) { setOn = 0; open_quick(5, L""); } else if (c >= 10) change_port(list[c - 10]);
 }

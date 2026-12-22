@@ -23,19 +23,20 @@ enum { V_FILES, V_SEARCH };
 #define C_PICK   RGB(9,71,113)
 #define C_PICKOFF RGB(55,55,61)
 #define C_WHITE  RGB(255,255,255)
+#define C_GROUP  RGB(55,55,58)                   /* buttons that belong together */
 
 typedef struct { RECT r; int id, arg; const WCHAR *tip; } Zone;
 typedef struct { WCHAR t[1024]; int n, a, p, off, x, w; const WCHAR *hint; } Field;
 typedef struct { const WCHAR *label; WCHAR detail[300]; int kind, arg, score; } Pick;
 
 static HDC back; static HBITMAP backBmp, backOld; static DWORD *px; static int W, H, dpi = 96, stale = 1, active = 1;
-static HFONT font[N_FONTS]; static int cw, lh, codeSize = 14; static BYTE *wid; static HICON icon16;
+static HFONT font[N_FONTS]; static int cw, lh, codeSize = 14; static BYTE *wid;
 static Zone zones[1500]; static int nZones; static Zone hot; static int tipOn; static POINT mouse;
 static RECT cars[300]; static int nCars, caretOn = 1;
 static int focusAt = AT_TEXT, focusField = -1; static Field fields[N_FIELDS];
 static int sideOn = 1, sideW = 260, view = V_FILES, panelOn, panelH = 220, mapOn = 1, tabX, sideTop, treeAt = -1, treeEdit, treeEditRow;
 static int newDepth, newIsDir, rowMoving, dropRow = -2, fileBusy; static WCHAR nameErr[200];
-static int autoSave, sugAuto = 1, askDelete = 1, liveOn = 1, portWanted = 5500, srvPort, setOn, setAt, setKeys, setSection, setTop, welTop, pvOn, pvDev, pvW, newOn;
+static int autoSave, sugAuto = 1, askDelete = 1, liveOn = 1, portWanted = 5500, srvPort, setOn, setAt, setKeys, setSection, setTop, welTop, pvOn, pvDev, pvW, newOn, portOpen;
 static RECT portR, pvArea; static int pvHidden; static int server_on(void), srvLive(void), srv_php(void), server_port(void); static const WCHAR *srv_top(void);
 static int findOn, replOn, optCase, optWord, sideCase, sideWord, sideRepl;
 static int quickOn, nPicks, pickAt, pickTop; static Pick picks[512];
@@ -80,6 +81,14 @@ static void soft(int x, int y, int w, int h, int r, COLORREF c, int k)      /* a
 }
 static void card(int x, int y, int w, int h, int r, COLORREF c, COLORREF edge) { soft(x, y, w, h, r, edge, 255); soft(x + 1, y + 1, w - 2, h - 2, r - 1, c, 255); }
 static void shadow(int x, int y, int w, int h) { int i; for (i = 1; i <= 6; i++) blend(x - i, y - i + 3, w + 2 * i, h + 2 * i, 0, 16); }
+
+static HICON app_icon(int size)                 /* from klyntiq.ico, or from the exe when that file is missing */
+{
+    static struct { int size; HICON i; } kept[6]; static int n; int i; WCHAR p[PATHS]; HICON h; for (i = 0; i < n; i++) if (kept[i].size == size) return kept[i].i;
+    join(p, exeDir, L"klyntiq.ico"); h = LoadImageW(0, p, IMAGE_ICON, size, size, LR_LOADFROMFILE); if (!h) h = LoadImageW(GetModuleHandleW(0), (WCHAR *)1, IMAGE_ICON, size, size, 0);
+    if (n < 6) { kept[n].size = size; kept[n++].i = h; } return h;
+}
+static void logo(int x, int y, int size) { HICON h = app_icon(size); if (h) DrawIconEx(back, x, y, h, size, size, 0, 0, DI_NORMAL); }
 
 static int zone(int x, int y, int w, int h, int id, int arg)                /* returns whether the mouse is on it */
 {
@@ -169,7 +178,7 @@ static int icon_button(int x, int y, int s, int code, int id, int arg, const WCH
 
 static void push_button(int x, int y, int w, int h, int icon, const WCHAR *s, int over, int danger)
 {
-    int tw = width(F_UI, s, -1), all = tw + (icon ? S(22) : 0), at = x + (w - all) / 2; soft(x, y, w, h, S(4), danger ? (over ? RGB(200,40,30) : RGB(161,38,13)) : over ? RGB(17,119,187) : RGB(14,99,156), 255);
+    int tw = width(F_UI, s, -1), all = tw + (icon ? S(22) : 0), at = x + (w - all) / 2; soft(x, y, w, h, S(4), danger == 2 ? (over ? RGB(72,72,76) : C_GROUP) : danger ? (over ? RGB(200,40,30) : RGB(161,38,13)) : over ? RGB(17,119,187) : RGB(14,99,156), 255);
     if (icon) glyph(F_TINY, C_WHITE, at, y, S(16), h, icon); text(F_UI, C_WHITE, at + (icon ? S(22) : 0), y, tw + 2, h, s, -1, 0);
 }
 
@@ -180,7 +189,7 @@ static void draw_title(void)
 {
     int h = S(30), x = S(34), i, bw = S(46), more = 0; WCHAR t[300]; COLORREF ink2 = active ? C_TEXT : C_DIM;
     box(0, 0, W, h, active ? C_TITLE : RGB(50,50,51));
-    if (icon16) DrawIconEx(back, S(10), (h - S(16)) / 2, icon16, S(16), S(16), 0, 0, DI_NORMAL);
+    logo(S(10), (h - S(16)) / 2, S(16));
     for (i = 0; i < 8; i++) {
         int w = width(F_UI, menuNames[i], -1) + S(16);
         if (more || x + w + (i < 7 ? S(30) : 0) > W - 3 * bw) { more = 1; menuX[i] = -1; continue; }
@@ -254,7 +263,7 @@ static void draw_files(int x, int y, int w, int h)
     if (!*root) {
         text(F_UI, C_TEXT, x + S(20), y + S(6), w - S(36), S(20), L"You have not opened a folder.", -1, DT_END_ELLIPSIS);
         over = zone(x + S(20), y + S(38), w - S(40), S(28), Z_CMD, C_OPENDIR); push_button(x + S(20), y + S(38), w - S(40), S(28), 0xE8B7, L"Open Folder", over, 0);
-        over = zone(x + S(20), y + S(74), w - S(40), S(28), Z_CMD, C_NEWPROJ); push_button(x + S(20), y + S(74), w - S(40), S(28), G_PROJECT, L"New Project", over, 0); return;
+        over = zone(x + S(20), y + S(74), w - S(40), S(28), Z_CMD, C_NEWPROJ); push_button(x + S(20), y + S(74), w - S(40), S(28), G_PROJECT, L"New Project", over, 2); return;
     }
     over = mouse.x >= x && mouse.x < x + w && mouse.y >= y - S(35) && mouse.y < y + h;
     zone(x, y, w, row, Z_ROOT, 0); box(x, y, w, row, RGB(46,46,47));
@@ -339,13 +348,13 @@ static void draw_search(int x, int y, int w, int h)
 static int server_w(int room) { return room < S(300) ? S(30) : (room < S(460) ? S(28) : S(66)) + S(72) + (server_on() ? S(34) : 0); }
 static void draw_server(int x, int y, int room)
 {
-    int on = server_on(), h = S(26), a = room < S(460) ? S(28) : S(66), ox, ov, whole = room >= S(300); WCHAR s[12]; COLORREF edge = on ? RGB(70,120,85) : RGB(80,80,84), tone = on ? RGB(244,135,113) : RGB(137,209,133);
+    int on = server_on(), h = S(26), a = room < S(460) ? S(28) : S(66), ox, ov, whole = room >= S(300); WCHAR s[12]; COLORREF tone = on ? RGB(244,135,113) : RGB(137,209,133);
     if (!whole) { icon_button(x, y, h, on ? G_STOP : 0xE774, Z_CMD, on ? C_STOPSERVE : C_SERVE, on ? L"Stop the HTTP server" : L"Start the HTTP server and open this in the browser (Ctrl+F5)", 0, F_ICON); return; }
     if (on) { icon_button(x, y, h, G_OUT, Z_CMD, C_SERVE, L"Open in the browser (Ctrl+F5)", 0, F_ICON); x += S(34); }
-    card(x, y, a + S(72), h, S(5), C_TAB, edge);
-    ov = zone(x, y, a, h, Z_CMD, on ? C_STOPSERVE : C_SERVE); tip(on ? L"Stop the HTTP server" : L"Start the HTTP server and open this in the browser (Ctrl+F5)"); if (ov) soft(x + 1, y + 1, a - 1, h - 2, S(4), C_WHITE, 28);
+    soft(x, y, a + S(72), h, S(6), C_GROUP, 255);
+    ov = zone(x, y, a, h, Z_CMD, on ? C_STOPSERVE : C_SERVE); tip(on ? L"Stop the HTTP server" : L"Start the HTTP server and open this in the browser (Ctrl+F5)"); if (ov) soft(x + S(2), y + S(2), a - S(4), h - S(4), S(4), C_WHITE, 28);
     shape(icon_path(on ? G_STOP : 0xE774), tone, x + S(6), y + (h - S(16)) / 2, S(16)); if (a > S(30)) text(F_UI, C_WHITE, x + S(27), y, a - S(27), h, on ? L"Stop" : L"Start", -1, 0);
-    ox = x + a; box(ox, y + 1, 1, h - 2, edge); portR = rc(ox, y, S(72), h); ov = zone(ox, y, S(72), h, Z_CMD, C_PORTS); tip(L"Port of the HTTP server. Click to choose another one"); if (ov) soft(ox + 1, y + 1, S(72) - 2, h - 2, S(4), C_WHITE, 28);
+    ox = x + a; box(ox, y + S(6), 1, h - S(12), RGB(88,88,92)); portR = rc(ox, y, S(72), h); ov = zone(ox, y, S(72), h, Z_CMD, C_PORTS); tip(L"Port of the HTTP server. Click to choose another one"); if (ov || portOpen) soft(ox + S(2), y + S(2), S(72) - S(4), h - S(4), S(4), C_WHITE, 28);
     if (on) shape("D 12 12 5", RGB(115,201,145), ox + S(5), y + (h - S(12)) / 2, S(12)); _snwprintf(s, 12, L"%d", server_port()); text(F_UI, on ? C_WHITE : C_TEXT, ox + S(on ? 18 : 12), y, S(42), h, s, -1, 0); glyph(F_TINY, C_DIM, ox + S(54), y, S(14), h, 0xE70D);
 }
 
@@ -544,14 +553,14 @@ static void draw_welcome(int x, int y, int w, int h)
     box(x, y, w, h, C_EDIT); zone(x, y, w, h, Z_DEAD, 2); clip(x, y, w, h);
     k = need + S(*root ? 72 : 48); welTop = within(welTop, 0, k > h ? k - h : 0); cy = k > h ? y + S(*root ? 48 : 24) - welTop : y + (h - need) * 2 / 5; if (k <= h && *root && cy < y + S(48)) cy = y + S(48);
     /* the name */
-    soft(x0, cy, S(52), S(52), S(12), RGB(0,128,128), 255); shape("W 3 M 8 5 L 8 19 M 17 5 L 8.5 13 M 11.5 10.5 L 17.5 19", C_WHITE, x0 + S(9), cy + S(9), S(34));
+    logo(x0, cy - S(2), S(56));
     text(F_BIG, C_WHITE, x0 + S(68), cy - S(6), all - S(68), S(40), L"Klyntiq", -1, 0); text(F_UI, C_DIM, x0 + S(70), cy + S(34), all - S(70), S(22), L"Small, fast code editor", -1, DT_END_ELLIPSIS); cy += head;
     /* left: start, then recent folders */
     text(F_HEAD, C_WHITE, x0, cy, cw1, S(26), L"Start", -1, 0);
     for (i = 0; i < 6; i++) {
-        int ry = cy + title + i * row, kw = width(F_SMALL, a[i].keys, -1) + S(14); on = welcome_zone(y, h, x0 - S(8), ry, cw1 + S(16), row, Z_CMD, a[i].cmd); if (on) soft(x0 - S(8), ry, cw1 + S(16), row, S(5), C_HOVER, 255);
+        int ry = cy + title + i * row, kw = cw1 < S(230) ? 0 : width(F_SMALL, a[i].keys, -1) + S(14); on = welcome_zone(y, h, x0 - S(8), ry, cw1 + S(16), row, Z_CMD, a[i].cmd); if (on) soft(x0 - S(8), ry, cw1 + S(16), row, S(5), C_HOVER, 255);
         glyph(F_ICON, RGB(86,170,255), x0, ry, S(20), row, a[i].g); text(F_UI, on ? C_WHITE : C_TEXT, x0 + S(32), ry, cw1 - S(36) - kw, row, a[i].s, -1, DT_END_ELLIPSIS);
-        soft(x0 + cw1 - kw, ry + S(6), kw, row - S(12), S(4), RGB(49,49,52), 255); text(F_SMALL, RGB(170,170,170), x0 + cw1 - kw, ry, kw, row, a[i].keys, -1, DT_CENTER);
+        if (kw) soft(x0 + cw1 - kw, ry + S(6), kw, row - S(12), S(4), RGB(49,49,52), 255); text(F_SMALL, RGB(170,170,170), x0 + cw1 - kw, ry, kw, row, a[i].keys, -1, DT_CENTER);
     }
     k = cy + lh1 + S(24); text(F_HEAD, C_WHITE, x0, k, cw1, S(26), L"Recent", -1, 0);
     for (i = 0; i < nr; i++) {

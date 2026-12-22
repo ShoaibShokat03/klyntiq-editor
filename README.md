@@ -1,21 +1,25 @@
+<img src="klyntiq.svg" width="96" alt="Klyntiq icon">
+
 # Klyntiq
 
-A small, fast code editor for Windows that looks and works like VS Code. Written in pure C with the Windows API: 0.4 MB, about 8 MB of RAM, no internet needed.
+A small, fast code editor for Windows that looks and works like VS Code. Written in pure C with the Windows API: 0.5 MB, about 8 MB of RAM, no internet needed.
 
 ![Klyntiq](screenshot.png)
 
 ## Install
 
-Download this repo and run one of these. The first time, both download the Tiny C Compiler (0.5 MB, checked).
+Download [KlyntiqSetup.exe](https://github.com/ShoaibShokat03/klyntiq-editor/releases/latest) and run it.
 
-- `installer.bat` makes **`KlyntiqSetup.exe`**: one file (0.5 MB) with a setup window. It installs Klyntiq for you without an administrator, and you can copy it to other PCs. Windows may warn about it there because it is not signed.
+To build it yourself, download this repo and run one of these. The first time, both download the Tiny C Compiler (0.5 MB, checked).
+
+- `installer.bat` makes **`KlyntiqSetup.exe`**: one file (0.7 MB) with a setup window. It installs Klyntiq for you without an administrator, and you can copy it to other PCs. Windows may warn about it there because it is not signed.
 - `install.bat` builds `Klyntiq.exe` in this folder and adds a Start Menu shortcut. Use this one if you work on the source.
 
 To remove Klyntiq, choose **Settings > About and uninstall**, or **Windows Settings > Apps** if you used the setup.
 
 ## Features
 
-- File explorer: new, rename, duplicate, cut, copy, paste, drag to move, and delete to the Recycle Bin. `Ctrl+Z` takes back a rename or a move. Typing `css/site.css` as a new name also makes the folder
+- File explorer: new, rename, duplicate, cut, copy, paste, drag to move, and delete to the Recycle Bin. Double-click a name (or press `F2`) to rename it. `Ctrl+Z` takes back a rename or a move. Typing `css/site.css` as a new name also makes the folder
 - **Auto Save** in the File menu saves one second after you stop typing
 - **New project** (`Ctrl+Shift+N`): start blank or from a template for a website, PHP, a browser game, a Node.js server, Python, TypeScript, C#, C, C++, Java, Go, Rust, Dart, PowerShell or Batch. It shows which languages are installed.
 - **Live preview**: `Ctrl+Shift+V` or the button next to Run shows the page beside the text, as on a desktop, a tablet or a phone. It changes while you type, before you save. It uses the Edge engine (WebView2) that Windows already has, and only while it is open.

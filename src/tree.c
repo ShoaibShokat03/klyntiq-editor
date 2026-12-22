@@ -178,12 +178,12 @@ static void paste_row(void)
 }
 
 /* ---------- mouse ---------- */
-static void row_clicked(const WCHAR *path, int times)
+static void row_clicked(const WCHAR *path, int times)       /* one click opens, two clicks rename */
 {
     int i = find_row(path); Node *n; if (i < 0) return; n = rows[i]; pick_row(i);
-    if (n->dir) { if (times != 2) { n->open = !n->open; if (n->open) read_dir(n); list_rows(); } focusAt = AT_TREE; }
-    else { Doc *d = open_file(path, times == 1); focusAt = times == 1 || !d ? AT_TREE : AT_TEXT; }
-    focusField = -1; redraw();
+    if (n->dir) { n->open = !n->open; if (n->open) read_dir(n); list_rows(); focusAt = AT_TREE; }      /* the second click puts the folder back as it was */
+    else { Doc *d = open_file(path, times == 1); focusAt = times == 1 || times == 2 || !d ? AT_TREE : AT_TEXT; }
+    focusField = -1; if (times == 2 && (i = find_row(path)) >= 0) { pick_row(i); edit_name(3); } redraw();
 }
 static int row_under(int x, int y) { int i; if (!sideOn || view != V_FILES || x < sideList.left || x >= sideList.right || y < sideList.top - S(22) || y >= sideList.bottom) return -2; i = y < sideList.top ? -1 : sideTop + (y - sideList.top) / S(22); return i < nRows ? i : -1; }
 static void drag_row(int x, int y)

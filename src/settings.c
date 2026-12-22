@@ -77,7 +77,7 @@ static void draw_settings(void)
         if (n > vis) { int sh = vis * row, bh = sh * vis / n; box(x + w - S(6), y + MulDiv(sh - bh, setTop, n - vis), S(6), bh, RGB(90,90,90)); }
         return;
     }
-    if (setSection == S_ABOUT) { if (icon16) DrawIconEx(back, x + S(12), y + S(10), icon16, S(32), S(32), 0, 0, DI_NORMAL); text(F_BOLD, C_WHITE, x + S(58), y + S(6), w - S(60), S(22), L"Klyntiq", -1, 0); text(F_SMALL, C_DIM, x + S(58), y + S(26), w - S(60), S(20), exeDir, -1, DT_PATH_ELLIPSIS); y += S(64); }
+    if (setSection == S_ABOUT) { logo(x + S(12), y + S(10), S(32)); text(F_BOLD, C_WHITE, x + S(58), y + S(6), w - S(60), S(22), L"Klyntiq", -1, 0); text(F_SMALL, C_DIM, x + S(58), y + S(26), w - S(60), S(20), exeDir, -1, DT_PATH_ELLIPSIS); y += S(64); }
     {   /* in a low window the list scrolls */
         int k = first_of(setSection), n = 0, room = bottom - y, need = 0, least; for (i = k; i < N_SETTINGS && settings[i].section == setSection; i++) n++;
         for (least = n; least > 0; least--) { need += setting_h(k + least - 1, w) + S(6); if (need > room + S(6)) break; } if (least >= n) least = n - 1; setTop = within(setTop, 0, least);

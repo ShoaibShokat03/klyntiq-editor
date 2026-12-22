@@ -76,7 +76,7 @@ static WCHAR high;
 static void run_command(int c);
 static void suggest(int force);
 static void saved_file(const WCHAR *p);
-static void run_command(int c), port_note(int port, WCHAR *out, int *busy), change_port(int port), menu_icon(HMENU m, int code, int dim), open_quick(int how, const WCHAR *start);
+static void run_command(int c), port_note(int port, WCHAR *out, int *busy), change_port(int port), menu_icon(HMENU m, int code), menu_look(HMENU m, int code, int kind), open_quick(int how, const WCHAR *start); static int show_menu(HMENU m, int x, int y);
 static int mods_now(void);
 static void make_dirs(const WCHAR *dir);
 static void pick_section(int s);
@@ -699,16 +699,49 @@ static LRESULT CALLBACK menu_hook(int code, WPARAM w, LPARAM l)      /* moving a
     return CallNextHookEx(menuHook, code, w, l);
 }
 static int ticked(int c) { return (c == C_AUTOSAVE && autoSave) || (c == C_MINIMAP && mapOn) || (c == C_SIDEBAR && sideOn) || (c == C_PANEL && panelOn); }
-static int menuInk = 80;                         /* brightness of the icons: light when Windows draws dark menus */
-static void menu_icon(HMENU m, int code, int dim)           /* gives the last line of a menu its icon */
+static WCHAR menuText[64][200]; static HWND menuWnd;
+static void menu_look(HMENU m, int code, int kind)          /* the icon and kind of the last line. Kinds: 1 green dot, 2 grey dot, 3 a small title */
 {
-    static struct { int code, dim, size; HBITMAP b; } kept[90]; static int n; int i, k, z = S(16); MENUITEMINFOW f; const char *path = icon_path(code); if (!path) return;
-    for (i = 0; i < n && (kept[i].code != code || kept[i].dim != dim || kept[i].size != z); i++) ;
-    if (i == n) {
-        BITMAPINFO b; DWORD *q; BYTE *a = icon_mask(path, z); if (n == 90) return; memset(&b, 0, sizeof b); b.bmiHeader.biSize = sizeof b.bmiHeader; b.bmiHeader.biWidth = z; b.bmiHeader.biHeight = -z; b.bmiHeader.biPlanes = 1; b.bmiHeader.biBitCount = 32;
-        kept[n].code = code; kept[n].dim = dim; kept[n].size = z; if (!(kept[n].b = CreateDIBSection(0, &b, 0, (void **)&q, 0, 0))) return; n++; for (k = 0; k < z * z; k++) { DWORD v = dim ? a[k] * 2 / 5 : a[k], c = v * menuInk / 255; q[k] = v << 24 | c << 16 | c << 8 | c; }
+    MENUITEMINFOW f; memset(&f, 0, sizeof f); f.cbSize = sizeof f; f.fMask = 0x20; f.dwItemData = code | kind << 16; SetMenuItemInfoW(m, GetMenuItemCount(m) - 1, 1, &f);
+}
+static void menu_icon(HMENU m, int code) { menu_look(m, code, 0); }
+static void menu_size(MEASUREITEMSTRUCT *q)
+{
+    int k = q->itemData >> 24 & 63; const WCHAR *t = menuText[k], *key = wcschr(t, '\t'); if (!*t) { q->itemHeight = S(9); q->itemWidth = S(40); return; }
+    q->itemHeight = S((q->itemData >> 16 & 15) == 3 ? 24 : 28); q->itemWidth = S(56) + width(F_UI, t, key ? (int)(key - t) : -1) + (key && key[1] ? S(36) + width(F_SMALL, key + 1, -1) : 0) - GetSystemMetrics(SM_CXMENUCHECK);
+}
+static void menu_frame(void)                /* round corners and a soft edge for the menu window */
+{
+    HWND p = 0; DWORD id; RECT q; HDC dc; HPEN pen; HGDIOBJ a, c; int k = S(8);
+    while ((p = FindWindowExW(0, p, L"#32768", 0))) { GetWindowThreadProcessId(p, &id); if (id == GetCurrentProcessId() && IsWindowVisible(p)) break; } if (!p) return;
+    GetWindowRect(p, &q); q.right -= q.left; q.bottom -= q.top; if (p != menuWnd) { menuWnd = p; SetWindowRgn(p, CreateRoundRectRgn(0, 0, q.right + 1, q.bottom + 1, k, k), 0); }
+    dc = GetWindowDC(p); pen = CreatePen(PS_SOLID, 4, C_SIDE); a = SelectObject(dc, pen); c = SelectObject(dc, GetStockObject(NULL_BRUSH)); Rectangle(dc, 2, 2, q.right - 1, q.bottom - 1); SelectObject(dc, a); DeleteObject(pen);
+    pen = CreatePen(PS_SOLID, 1, RGB(69,69,69)); SelectObject(dc, pen); RoundRect(dc, 0, 0, q.right, q.bottom, k, k); SelectObject(dc, a); SelectObject(dc, c); DeleteObject(pen); ReleaseDC(p, dc);
+}
+static void menu_line(DRAWITEMSTRUCT *q)                    /* drawn with the same shapes as the rest of the window */
+{
+    int k = q->itemData >> 24 & 63, kind = q->itemData >> 16 & 15, code = q->itemData & 0xFFFF, w = q->rcItem.right - q->rcItem.left, h = q->rcItem.bottom - q->rcItem.top, dim = q->itemState & 2, on = (q->itemState & 1) && !dim, W0 = W, H0 = H, cl = clipped, n, kw; const WCHAR *t = menuText[k], *key = wcschr(t, '\t');
+    HDC back0 = back; DWORD *px0 = px; HBITMAP bm; HGDIOBJ old; BITMAPINFO b; if (w <= 0 || h <= 0) return;
+    memset(&b, 0, sizeof b); b.bmiHeader.biSize = sizeof b.bmiHeader; b.bmiHeader.biWidth = w; b.bmiHeader.biHeight = -h; b.bmiHeader.biPlanes = 1; b.bmiHeader.biBitCount = 32;
+    back = CreateCompatibleDC(q->hDC); if (!(bm = CreateDIBSection(0, &b, 0, (void **)&px, 0, 0))) { DeleteDC(back); back = back0; px = px0; return; } old = SelectObject(back, bm); SetBkMode(back, TRANSPARENT); W = w; H = h; clipped = 0;
+    box(0, 0, w, h, C_SIDE);
+    if (!*t) box(S(10), h / 2, w - S(20), 1, RGB(62,62,65));
+    else if (kind == 3) text(F_SMALL, C_DIM, S(12), 0, w - S(20), h, t, -1, 0);
+    else {
+        n = key ? (int)(key - t) : lstrlenW(t); if (on) soft(S(4), S(1), w - S(8), h - S(2), S(5), C_PICK, 255);
+        if (q->itemState & 8) glyph(F_ICON, dim ? RGB(100,100,100) : RGB(86,170,255), S(10), 0, S(18), h, 0xE73E); else if (code) glyph(F_ICON, dim ? RGB(90,90,90) : on ? C_WHITE : RGB(190,190,190), S(10), 0, S(18), h, code);
+        text(F_UI, dim ? RGB(110,110,110) : on ? C_WHITE : C_TEXT, S(38), 0, w - S(38), h, t, n, 0);
+        if (key && key[1]) { kw = width(F_SMALL, key + 1, -1); text(F_SMALL, dim ? RGB(110,110,110) : on ? RGB(215,225,235) : C_DIM, w - S(14) - kw, 0, kw + S(4), h, key + 1, -1, 0); if (kind) shape("D 12 12 5", kind == 1 ? RGB(115,201,145) : RGB(110,110,110), w - S(28) - kw, (h - S(12)) / 2, S(12)); }
     }
-    memset(&f, 0, sizeof f); f.cbSize = sizeof f; f.fMask = 0x80; f.hbmpItem = kept[i].b; SetMenuItemInfoW(m, GetMenuItemCount(m) - 1, 1, &f);
+    GdiFlush(); BitBlt(q->hDC, q->rcItem.left, q->rcItem.top, w, h, back, 0, 0, SRCCOPY); SelectObject(back, old); DeleteObject(bm); DeleteDC(back); back = back0; px = px0; W = W0; H = H0; clipped = cl; menu_frame();
+}
+static int menu_letter(HMENU m, WCHAR c) { int i, n = GetMenuItemCount(m); for (i = 0; i < n && i < 64; i++) if (*menuText[i] && !_wcsnicmp(menuText[i], &c, 1) && !(GetMenuState(m, i, MF_BYPOSITION) & MF_GRAYED)) return i; return -1; }
+static int show_menu(HMENU m, int x, int y)                 /* gives what was picked. With x below 0 its right side is at -x */
+{
+    int i, n = GetMenuItemCount(m), c; POINT p; MENUINFO q; HBRUSH b = CreateSolidBrush(C_SIDE);
+    for (i = 0; i < n && i < 64; i++) { MENUITEMINFOW f; memset(&f, 0, sizeof f); f.cbSize = sizeof f; f.fMask = 0x120; GetMenuItemInfoW(m, i, 1, &f); if (f.fType & MF_SEPARATOR || !GetMenuStringW(m, i, menuText[i], 200, MF_BYPOSITION)) *menuText[i] = 0; f.fType |= MF_OWNERDRAW; f.dwItemData = (f.dwItemData & 0xFFFFFF) | i << 24; SetMenuItemInfoW(m, i, 1, &f); }
+    memset(&q, 0, sizeof q); q.cbSize = sizeof q; q.fMask = 2; q.hbrBack = b; SetMenuInfo(m, &q); p.x = abs(x); p.y = y; ClientToScreen(wnd, &p); hot.id = 0; tipOn = 0; menuWnd = 0;
+    c = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY | (x < 0 ? TPM_RIGHTALIGN : 0), p.x, p.y, 0, wnd, 0); DestroyMenu(m); DeleteObject(b); return c;
 }
 static int command_icon(int c)
 {
@@ -719,10 +752,9 @@ static int command_icon(int c)
 }
 static int pop_menu(const int *ids, int x, int y)
 {
-    HMENU m = CreatePopupMenu(); int i, k, c, inTree = focusAt == AT_TREE; WCHAR s[200]; POINT p;
-    for (i = 0; ids[i] >= 0; i++) { if (!ids[i]) { AppendMenuW(m, MF_SEPARATOR, 0, 0); continue; } for (k = 0; commands[k].id && (commands[k].id != ids[i] || !commands[k].name); k++) ; if (!commands[k].id) continue; _snwprintf(s, 200, L"%s\t%s", commands[k].name, commands[k].keys); AppendMenuW(m, MF_STRING | (inTree && ids[i] == C_PASTE ? (IsClipboardFormatAvailable(CF_HDROP) ? 0 : MF_GRAYED) : commands[k].needDoc && !D && !(inTree && (ids[i] == C_CUT || ids[i] == C_COPY)) ? MF_GRAYED : 0) | (ticked(ids[i]) ? MF_CHECKED : 0) | (ids[i] == C_STOPSERVE && !server_on() ? MF_GRAYED : 0), ids[i], s); menu_icon(m, command_icon(ids[i]), GetMenuState(m, GetMenuItemCount(m) - 1, MF_BYPOSITION) & MF_GRAYED); }
-    p.x = x; p.y = y; ClientToScreen(wnd, &p); hot.id = 0; tipOn = 0;
-    c = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY, p.x, p.y, 0, wnd, 0); DestroyMenu(m); return c;
+    HMENU m = CreatePopupMenu(); int i, k, inTree = focusAt == AT_TREE; WCHAR s[200];
+    for (i = 0; ids[i] >= 0; i++) { if (!ids[i]) { AppendMenuW(m, MF_SEPARATOR, 0, 0); continue; } for (k = 0; commands[k].id && (commands[k].id != ids[i] || !commands[k].name); k++) ; if (!commands[k].id) continue; _snwprintf(s, 200, L"%s\t%s", commands[k].name, commands[k].keys); AppendMenuW(m, MF_STRING | (inTree && ids[i] == C_PASTE ? (IsClipboardFormatAvailable(CF_HDROP) ? 0 : MF_GRAYED) : commands[k].needDoc && !D && !(inTree && (ids[i] == C_CUT || ids[i] == C_COPY)) ? MF_GRAYED : 0) | (ticked(ids[i]) ? MF_CHECKED : 0) | (ids[i] == C_STOPSERVE && !server_on() ? MF_GRAYED : 0), ids[i], s); menu_icon(m, command_icon(ids[i])); }
+    return show_menu(m, x, y);
 }
 static void open_menu(int i)
 {
@@ -732,8 +764,8 @@ static void open_menu(int i)
 }
 static void more_menus(void)                    /* in a small window: the menus that have no room in the title bar */
 {
-    HMENU m = CreatePopupMenu(); int i; POINT p; for (i = 0; i < 8; i++) if (menuX[i] < 0) AppendMenuW(m, MF_STRING, i + 1, menuNames[i]);
-    p.x = menuX[8]; p.y = S(30); ClientToScreen(wnd, &p); i = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY, p.x, p.y, 0, wnd, 0); DestroyMenu(m); if (i) open_menu(i - 1);
+    HMENU m = CreatePopupMenu(); int i; for (i = 0; i < 8; i++) if (menuX[i] < 0) AppendMenuW(m, MF_STRING, i + 1, menuNames[i]);
+    i = show_menu(m, menuX[8], S(30)); if (i) open_menu(i - 1);
 }
 
 /* ---------- commands ---------- */
@@ -1231,6 +1263,9 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
         if (where && where((HANDLE)w, &pt) && tree) row = row_under(pt.x, pt.y); if (row > -2) row_folder(row, dir);
         for (i = 0; i < n && i < 50; i++) if (q((HANDLE)w, i, p, PATHS)) { if (row > -2 && is_file(p)) put_into(p, dir, 1); else open_any(p); }      /* a file dropped on the Explorer is copied there */
         f((HANDLE)w); SetForegroundWindow(h); return 0; }
+    case WM_MEASUREITEM: if (((MEASUREITEMSTRUCT *)l)->CtlType == 1) { menu_size((MEASUREITEMSTRUCT *)l); return 1; } break;
+    case WM_DRAWITEM: if (((DRAWITEMSTRUCT *)l)->CtlType == 1) { menu_line((DRAWITEMSTRUCT *)l); return 1; } break;
+    case WM_MENUCHAR: { int k = menu_letter((HMENU)l, LOWORD(w)); return k < 0 ? MAKELONG(0, 1) : MAKELONG(k, 3); }
     case WM_COPYDATA: { COPYDATASTRUCT *c = (COPYDATASTRUCT *)l; if (IsIconic(h)) ShowWindow(h, SW_RESTORE); SetForegroundWindow(h); if (c->dwData == 7 && c->cbData >= 4 && !((WCHAR *)c->lpData)[c->cbData / 2 - 1]) open_any(c->lpData); return 1; }
     case WM_QUERYENDSESSION: auto_save(); save_session(); return 1;
     case WM_ENDSESSION: if (w) save_session(); return 0;
@@ -1259,9 +1294,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR args, int show)
     CreateMutexW(0, 0, name);
     if (GetLastError() == ERROR_ALREADY_EXISTS) { for (i = 0; i < 40; i++) { if ((other = FindWindowW(name, 0))) { COPYDATASTRUCT cd; DWORD pid; GetWindowThreadProcessId(other, &pid); AllowSetForegroundWindow(pid); cd.dwData = *first ? 7 : 8; cd.cbData = (lstrlenW(first) + 1) * 2; cd.lpData = first; SendMessageW(other, WM_COPYDATA, 0, (LPARAM)&cd); return 0; } Sleep(100); } return 0; }
     CreateDirectoryW(dataDir, 0); join(arg, dataDir, L"backup"); CreateDirectoryW(arg, 0);
-    if ((ux = LoadLibraryW(L"uxtheme.dll"))) { int (WINAPI *mode)(int) = (void *)GetProcAddress(ux, (char *)135); void (WINAPI *flush)(void) = (void *)GetProcAddress(ux, (char *)136); if (GetProcAddress(k32, "CreatePseudoConsole") && mode && flush) { mode(2); flush(); menuInk = 215; } }       /* dark menus */
-    join(arg, exeDir, L"klyntiq.ico"); memset(&c, 0, sizeof c); c.lpfnWndProc = proc; c.hInstance = inst; c.lpszClassName = name; c.hIcon = LoadImageW(0, arg, IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_LOADFROMFILE); icon16 = LoadImageW(0, arg, IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_LOADFROMFILE); RegisterClassW(&c);
-    wnd = CreateWindowExW(0, name, L"Klyntiq", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 200, 200, 0, 0, inst, 0); if (icon16) SendMessageW(wnd, WM_SETICON, ICON_SMALL, (LPARAM)icon16);
+    if ((ux = LoadLibraryW(L"uxtheme.dll"))) { int (WINAPI *mode)(int) = (void *)GetProcAddress(ux, (char *)135); void (WINAPI *flush)(void) = (void *)GetProcAddress(ux, (char *)136); if (GetProcAddress(k32, "CreatePseudoConsole") && mode && flush) { mode(2); flush(); } }       /* dark menus */
+    memset(&c, 0, sizeof c); c.lpfnWndProc = proc; c.hInstance = inst; c.lpszClassName = name; c.hIcon = app_icon(GetSystemMetrics(SM_CXICON)); RegisterClassW(&c);
+    wnd = CreateWindowExW(0, name, L"Klyntiq", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 200, 200, 0, 0, inst, 0); SendMessageW(wnd, WM_SETICON, ICON_SMALL, (LPARAM)app_icon(GetSystemMetrics(SM_CXSMICON)));
     if (dpiFor) dpi = dpiFor(wnd); sideW = S(260); panelH = S(220); SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0);
     i = area.right - area.left - S(80); if (i > S(1280)) i = S(1280); r.left = area.left + (area.right - area.left - i) / 2; r.right = r.left + i; i = area.bottom - area.top - S(50); if (i > S(820)) i = S(820); r.top = area.top + (area.bottom - area.top - i) / 2; r.bottom = r.top + i;
     if ((dwm = LoadLibraryW(L"dwmapi.dll"))) { HRESULT (WINAPI *set)(HWND, DWORD, void *, DWORD) = (void *)GetProcAddress(dwm, "DwmSetWindowAttribute"); BOOL on = 1; if (set) { set(wnd, 20, &on, 4); set(wnd, 19, &on, 4); } }

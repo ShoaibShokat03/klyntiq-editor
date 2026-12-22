@@ -144,16 +144,16 @@ static void draw_new(void)
     text(F_BIG, C_WHITE, pad, top + S(8), lw - 2 * pad, S(46), L"New project", -1, DT_END_ELLIPSIS); if (ly > top + S(60)) text(F_UI, C_DIM, pad + S(2), top + S(54), lw - 2 * pad, S(22), L"Choose a template, or start with an empty folder", -1, DT_END_ELLIPSIS);
     /* the cards */
     newList = rc(0, ly, lw, lb - ly); cols = (lw - 2 * pad + gap) / S(230); if (cols < 1) cols = 1; if (cols > 4) cols = 4; cw1 = (lw - 2 * pad - (cols - 1) * gap) / cols;
-    for (need = 0, g = 0; g < 4; g++) { int n = 0; for (i = 0; i < N_TEMPLATES; i++) n += templates[i].group == g; if (g) need += S(34); y = need; if (newShow) for (at = i = 0; i < N_TEMPLATES; i++) if (templates[i].group == g) { if (i == newAt) { int cy = y + at / cols * (ch + gap); if (cy - (at < cols && g ? S(34) : 0) < newTop) newTop = cy - (at < cols && g ? S(34) : 0); if (cy + ch + gap > newTop + lb - ly) newTop = cy + ch + gap - (lb - ly); } at++; } need += (n + cols - 1) / cols * (ch + gap); }
+    for (need = 0, g = 0; g < 4; g++) { int n = 0; for (i = 0; i < N_TEMPLATES; i++) n += templates[i].group == g; need += S(34); y = need; if (newShow) for (at = i = 0; i < N_TEMPLATES; i++) if (templates[i].group == g) { if (i == newAt) { int cy = y + at / cols * (ch + gap); if (cy - (at < cols ? S(34) : 0) < newTop) newTop = cy - (at < cols ? S(34) : 0); if (cy + ch + gap > newTop + lb - ly) newTop = cy + ch + gap - (lb - ly); } at++; } need += (n + cols - 1) / cols * (ch + gap) + S(8); }
     newShow = 0; newTop = within(newTop, 0, need + S(10) > lb - ly ? need + S(10) - (lb - ly) : 0); clip(0, ly, lw, lb - ly); y = ly - newTop;
     for (g = 0; g < 4; g++) {
-        if (g) { text(F_BOLD, C_TEXT, pad, y + S(4), lw, S(24), groupNames[g], -1, 0); y += S(34); }
+        text(F_HEAD, C_WHITE, pad, y, lw, S(26), groupNames[g], -1, 0); y += S(34);
         for (at = i = 0; i < N_TEMPLATES; i++) if (templates[i].group == g) {
             int on = i == newAt, tw = 0; x = pad + at % cols * (cw1 + gap); py = y + at / cols * (ch + gap); at++; if (py > lb || py + ch < ly) continue; over = welcome_zone(ly, lb - ly, x, py, cw1, ch, Z_NEW, i); card(x, py, cw1, ch, S(8), on ? RGB(30,48,66) : over ? RGB(50,50,54) : RGB(38,38,40), on ? C_FOCUS : over ? RGB(84,84,88) : RGB(54,54,57));
-            big_badge(templates[i].icon, x + S(14), py + (ch - S(28)) / 2, S(28)); if (!newReady[i]) { _snwprintf(s, 60, L"Needs %s", templates[i].toolName); tip(L"Not found on this PC. You can still make the project."); } else *s = 0;
-            text(F_UI, C_WHITE, x + S(56), py + S(11), cw1 - S(66), S(20), templates[i].name, -1, DT_END_ELLIPSIS); text(F_SMALL, *s ? RGB(229,192,123) : RGB(160,160,160), x + S(56), py + S(32), cw1 - S(66), S(18), *s ? s : templates[i].what, -1, DT_END_ELLIPSIS); (void)tw;
+            big_badge(templates[i].icon, x + S(14), py + (ch - S(28)) / 2, S(28)); if (!newReady[i]) { tip(L"Not found on this PC. You can still make the project."); tw = width(F_SMALL, L"Not installed", -1) + S(16); soft(x + cw1 - tw - S(10), py + S(11), tw, S(20), S(10), RGB(229,192,123), 34); text(F_SMALL, RGB(229,192,123), x + cw1 - tw - S(10), py + S(11), tw, S(20), L"Not installed", -1, DT_CENTER); tw += S(8); }
+            text(F_UI, C_WHITE, x + S(56), py + S(11), cw1 - S(66) - tw, S(20), templates[i].name, -1, DT_END_ELLIPSIS); text(F_SMALL, RGB(160,160,160), x + S(56), py + S(32), cw1 - S(66), S(18), templates[i].what, -1, DT_END_ELLIPSIS);
         }
-        y += (at + cols - 1) / cols * (ch + gap);
+        y += (at + cols - 1) / cols * (ch + gap) + S(8);
     }
     unclip(); if (need + S(10) > lb - ly) { int vh = lb - ly, bh = vh * vh / (need + S(10)); box(lw - S(7), ly + MulDiv(vh - bh, newTop, need + S(10) - vh), S(5), bh, RGB(90,90,90)); }
     /* the choices */
