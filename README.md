@@ -6,7 +6,12 @@ A small, fast code editor for Windows that looks and works like VS Code. Written
 
 ## Install
 
-Download this repo and run `install.bat`. The first time, it downloads the Tiny C Compiler (0.5 MB, checked), then builds `Klyntiq.exe` and adds a Start Menu shortcut. To remove it, choose **Settings > About and uninstall** or run `uninstall.bat`.
+Download this repo and run one of these. The first time, both download the Tiny C Compiler (0.5 MB, checked).
+
+- `installer.bat` makes **`KlyntiqSetup.exe`**: one file (0.5 MB) with a setup window. It installs Klyntiq for you without an administrator, and you can copy it to other PCs. Windows may warn about it there because it is not signed.
+- `install.bat` builds `Klyntiq.exe` in this folder and adds a Start Menu shortcut. Use this one if you work on the source.
+
+To remove Klyntiq, choose **Settings > About and uninstall**, or **Windows Settings > Apps** if you used the setup.
 
 ## Features
 
@@ -40,6 +45,8 @@ Not included: extensions, debugger, Git view, language servers, folding, split v
 | `src/term.c` | Terminal |
 | `src/ui.c` | Drawing |
 | `src/main.c` | Keys, mouse, commands, session |
+| `setup/setup.c` | Setup and uninstall window |
+| `setup/pack.c` | Puts the icon and files inside the setup |
 
 `build.bat` only builds `Klyntiq.exe`. Settings and unsaved text are kept in the `data` folder next to it.
 

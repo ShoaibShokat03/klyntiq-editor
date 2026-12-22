@@ -1,5 +1,7 @@
-# built or fetched by install.bat
+# built or fetched by install.bat and installer.bat
 Klyntiq.exe
+KlyntiqSetup.exe
+setup/build/
 tcc/
 # your settings and unsaved text
 data/
