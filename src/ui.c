@@ -5,7 +5,7 @@ enum { F_UI, F_BOLD, F_SMALL, F_BADGE, F_ICON, F_TINY, F_CODE, F_BIG, N_FONTS };
 enum { AT_NONE, AT_TEXT, AT_TREE, AT_TERM, AT_FIELD };
 enum { FD_FIND, FD_REPL, FD_SIDE, FD_SIDEREPL, FD_QUICK, FD_TREE, N_FIELDS };
 enum { Z_NONE, Z_MENU, Z_MIN, Z_MAX, Z_CLOSE, Z_DEAD, Z_CMD, Z_ROW, Z_ROOT, Z_SPLIT, Z_TAB, Z_TABX, Z_TABS, Z_TEXT, Z_GUTTER, Z_VBAR, Z_HBAR, Z_MAP, Z_FIELD, Z_QUICK, Z_STAT, Z_TERM, Z_TERMTAB,
-       Z_TERMX, Z_PSPLIT, Z_GROUP, Z_HIT, Z_SIDELIST, Z_SUGGEST, Z_RECENT, Z_OPT, Z_FEXPAND, Z_FCLOSE, Z_FPREV, Z_FNEXT, Z_FREPL, Z_FALL, Z_SREPL, Z_SBAR, Z_TBAR };
+       Z_TERMX, Z_PSPLIT, Z_GROUP, Z_HIT, Z_SIDELIST, Z_SUGGEST, Z_RECENT, Z_OPT, Z_FEXPAND, Z_FCLOSE, Z_FPREV, Z_FNEXT, Z_FREPL, Z_FALL, Z_SREPL, Z_SBAR, Z_TBAR, Z_SET };
 enum { V_FILES, V_SEARCH };
 
 #define C_TITLE  RGB(60,60,60)
@@ -34,7 +34,9 @@ static Zone zones[1500]; static int nZones; static Zone hot; static int tipOn; s
 static RECT cars[300]; static int nCars, caretOn = 1;
 static int focusAt = AT_TEXT, focusField = -1; static Field fields[N_FIELDS];
 static int sideOn = 1, sideW = 260, view = V_FILES, panelOn, panelH = 220, mapOn = 1, tabX, sideTop, treeAt = -1, treeEdit, treeEditRow;
-static int newDepth, newIsDir;
+static int newDepth, newIsDir, rowMoving, dropRow = -2, fileBusy; static WCHAR nameErr[200];
+static int autoSave, sugAuto = 1, askDelete = 1, liveOn = 1, portWanted = 5500, srvPort, setOn, setAt, setSection, setTop;
+static int server_on(void), srvLive(void);
 static int findOn, replOn, optCase, optWord, sideCase, sideWord, sideRepl;
 static int quickOn, nPicks, pickAt, pickTop; static Pick picks[512];
 static int sugOn, nSug, sugAt, sugTop, sugFrom; static WCHAR *sug[60];
@@ -178,6 +180,7 @@ static void draw_title(void)
     }
     _snwprintf(t, 300, L"%s%s%s%sKlyntiq", D && dirty(D) ? L"\x25CF " : L"", D ? doc_name(D) : L"", D ? L" - " : L"", *root ? leaf(root) : L""); t[299] = 0;
     if (*root) { int n = lstrlenW(t) - 7; memmove(t + n + 3, t + n, 16); t[n] = ' '; t[n + 1] = '-'; t[n + 2] = ' '; }
+    if (setOn) lstrcpyW(t, L"Settings - Klyntiq");
     { int w = width(F_UI, t, -1), c = (W - w) / 2; if (c < x + S(12)) c = x + S(12); text(F_UI, ink2, c, 0, W - 3 * bw - c - S(8), h, t, -1, DT_END_ELLIPSIS); }
     for (i = 0; i < 3; i++) {
         int bx = W - (3 - i) * bw, on = zone(bx, 0, bw, h, Z_MIN + i, 0);
@@ -194,9 +197,10 @@ static void draw_activity(int y, int h)
     for (i = 0; i < 5; i++) {
         int by = i < 4 ? y + i * s : y + h - s, on = i < 4 && ((i == 0 && sideOn && view == V_FILES) || (i == 1 && sideOn && view == V_SEARCH)), over;
         if (i == 4 && h < 5 * s) break;
-        over = zone(0, by, s, s, Z_CMD, i < 4 ? a[i].cmd : C_SETTINGS); tip(i < 4 ? a[i].tip : L"All commands and settings (Ctrl+Shift+P)");
+        over = zone(0, by, s, s, Z_CMD, i < 4 ? a[i].cmd : C_SETTINGS); tip(i < 4 ? a[i].tip : L"Settings (Ctrl+,)");
         glyph(F_ICON, on || over ? C_WHITE : RGB(133,133,133), 0, by, s, s, i < 4 ? a[i].code : 0xE713);
         if (on) box(0, by, S(2), s, C_WHITE);
+        if (!i) { int q, k = 0; WCHAR t[12]; for (q = 0; q < nDocs; q++) k += dirty(docs[q]) && (docs[q]->path || docs[q]->nL > 1 || docs[q]->L[0].n); if (k) { int bw; _snwprintf(t, 12, L"%d", k); bw = width(F_SMALL, t, -1) + S(8); if (bw < S(16)) bw = S(16); box(s - S(6) - bw, by + S(25), bw, S(15), C_STATUS); text(F_SMALL, C_WHITE, s - S(6) - bw, by + S(25), bw, S(15), t, -1, DT_CENTER); } }
     }
 }
 
@@ -218,7 +222,9 @@ static void draw_status(int y, int h)
         for (i = 0; i < D->nCur; i++) { int n; if (has_sel(D->cur + i) && lo(D->cur + i).l == hi(D->cur + i).l) { n = hi(D->cur + i).c - lo(D->cur + i).c; sel += n; } else if (has_sel(D->cur + i)) { Pos a = lo(D->cur + i), b = hi(D->cur + i); int k; sel += D->L[a.l].n - a.c + b.c + 1; for (k = a.l + 1; k < b.l; k++) sel += D->L[k].n + 1; } }
         if (D->nCur > 1) _snwprintf(s, 80, L"%d cursors", D->nCur); else if (sel) _snwprintf(s, 80, L"Ln %d, Col %d (%d selected)", D->cur[0].p.l + 1, D->cur[0].p.c + 1, sel); else _snwprintf(s, 80, L"Ln %d, Col %d", D->cur[0].p.l + 1, D->cur[0].p.c + 1);
         x = stat(x, y, h, s, 4, L"Go to a line (Ctrl+G)");
+        if (autoSave) x = stat(x, y, h, L"Auto Save", 5, L"Auto Save is on. Click to turn it off");
     }
+    if (server_on()) { if (srvLive()) _snwprintf(s, 80, L"Server: %d", srvPort); else lstrcpyW(s, L"PHP server"); x = stat(x, y, h, s, 6, L"The HTTP server is running. Click to stop it"); }
     if (GetTickCount() < noteUntil) text(F_SMALL, C_WHITE, S(10), y, x - S(20), h, note, -1, DT_END_ELLIPSIS);
     else text(F_SMALL, C_WHITE, S(10), y, x - S(20), h, D && D->path ? D->path : *root ? root : L"No folder opened", -1, DT_PATH_ELLIPSIS);
 }
@@ -230,6 +236,7 @@ static void side_bar(int x, int y, int w, int h, int total, int row)
     { int bh = h * vis / total, by; if (bh < S(20)) bh = S(20); by = y + MulDiv(h - bh, sideTop, total - vis); zone(x + w - S(10), y, S(10), h, Z_SBAR, 0); blend(x + w - S(10), by, S(10), bh, RGB(121,121,121), hot.id == Z_SBAR ? 180 : 100); }
 }
 
+static WCHAR cutPath[PATHS], treePath[PATHS];
 static void draw_files(int x, int y, int w, int h)
 {
     int row = S(22), i, vis; WCHAR t[200]; int over;
@@ -251,24 +258,35 @@ static void draw_files(int x, int y, int w, int h)
     if (sideTop > sideRows - vis) sideTop = sideRows - vis; if (sideTop < 0) sideTop = 0;
     clip(x, y, w, h);
     for (i = sideTop; i < sideRows && i <= sideTop + vis; i++) {
-        int k = treeEdit == 1 && i > treeEditRow ? i - 1 : i, ry = y + (i - sideTop) * row, editing = treeEdit && i == treeEditRow, dx; Node *nd; int isDir = 0, depth = 0;
+        int k = treeEdit == 1 && i > treeEditRow ? i - 1 : i, ry = y + (i - sideTop) * row, editing = treeEdit && i == treeEditRow, dx; Node *nd; int isDir = 0, depth = 0, unsaved = 0; WCHAR path[PATHS];
         if (editing && treeEdit == 1) nd = 0;
         else nd = rows[k];
         if (nd) { isDir = nd->dir; depth = nd->depth; } else { isDir = newIsDir; depth = newDepth; }
         dx = x + S(8) + (depth - 1) * S(8);
         if (!editing) {
             over = zone(x, ry, w, row, Z_ROW, k);
-            if (k == treeAt) { box(x, ry, w, row, focusAt == AT_TREE ? C_PICK : C_PICKOFF); if (focusAt == AT_TREE) frame(x, ry, w, row, C_FOCUS); } else if (over) box(x, ry, w, row, C_HOVER);
+            if (k == treeAt) { box(x, ry, w, row, focusAt == AT_TREE ? C_PICK : C_PICKOFF); if (focusAt == AT_TREE) frame(x, ry, w, row, C_FOCUS); } else if (over && !rowMoving) box(x, ry, w, row, C_HOVER);
+            if (rowMoving && k == dropRow) { box(x, ry, w, row, C_PICK); frame(x, ry, w, row, C_FOCUS); }
         }
         { int g; for (g = 1; g < depth; g++) box(x + S(8) + (g - 1) * S(8) + S(8), ry, 1, row, RGB(64,64,64)); }
         if (isDir) glyph(F_TINY, C_TEXT, dx, ry, S(16), row, nd && nd->open ? 0xE70D : 0xE76C); else badge(editing ? fields[FD_TREE].t : nd->name, dx + S(16), ry, row);
         if (editing) draw_field(FD_TREE, dx + S(isDir ? 18 : 36), ry, x + w - S(6) - dx - S(isDir ? 18 : 36), row), clip(x, y, w, h);
-        else { Doc *o = 0; int q; if (!isDir) for (q = 0; q < nDocs; q++) if (docs[q]->path && dirty(docs[q]) && !lstrcmpiW(leaf(docs[q]->path), nd->name)) o = docs[q];
-            text(F_UI, o ? RGB(226,192,141) : C_TEXT, dx + S(isDir ? 18 : 38), ry, x + w - S(8) - dx - S(isDir ? 18 : 38), row, nd->name, -1, DT_END_ELLIPSIS); }
+        else {                                  /* a file with unsaved changes, and the folders above it, stand out */
+            int q, n, tw = x + w - S(8) - dx - S(isDir ? 18 : 38); *path = 0;
+            for (q = 0; q < nDocs; q++) if (docs[q]->path && dirty(docs[q]) && !docs[q]->gone) { if (!*path) node_path(nd, path); n = lstrlenW(path); if (!_wcsnicmp(docs[q]->path, path, n) && (isDir ? docs[q]->path[n] == '\\' : !docs[q]->path[n])) unsaved = 1; }
+            if (*cutPath) { node_path(nd, path); if (!lstrcmpiW(path, cutPath)) unsaved = 2; }
+            text(F_UI, unsaved == 2 ? RGB(110,110,110) : unsaved ? RGB(226,192,141) : C_TEXT, dx + S(isDir ? 18 : 38), ry, tw - (unsaved == 1 ? S(16) : 0), row, nd->name, -1, DT_END_ELLIPSIS);
+            if (unsaved == 1) glyph(F_SMALL, RGB(226,192,141), x + w - S(26), ry, S(14), row, 0x25CF);
+        }
     }
+    if (rowMoving && dropRow == -1) frame(x, y, w - 1, h, C_FOCUS);
     unclip(); side_bar(x, y, w, h, sideRows, row);
+    if (!nRows && !treeEdit) text(F_UI, C_DIM, x + S(20), y + S(6), w - S(30), S(20), L"This folder is empty.", -1, DT_END_ELLIPSIS);
+    if (treeEdit && *nameErr) {                 /* why the name is not possible, right under the box */
+        int ey = y + (treeEditRow - sideTop + 1) * row, ew = width(F_SMALL, nameErr, -1) + S(18), ex = x + S(24); if (ew < w - S(30)) ew = w - S(30); if (ex + ew > W - S(8)) ew = W - S(8) - ex; if (ey + S(26) > y + h) ey -= row + S(26);
+        frame(ex, ey - row, x + w - S(6) - ex, row, RGB(190,17,0)); box(ex, ey, ew, S(26), RGB(90,29,29)); frame(ex, ey, ew, S(26), RGB(190,17,0)); text(F_SMALL, C_WHITE, ex + S(8), ey, ew - S(12), S(26), nameErr, -1, DT_END_ELLIPSIS);
+    }
 }
-
 
 static void draw_search(int x, int y, int w, int h)
 {
@@ -311,7 +329,7 @@ static void draw_search(int x, int y, int w, int h)
 static int tab_w(Doc *d) { int w = width(F_UI, doc_name(d), -1) + S(66); return w < S(120) ? S(120) : w > S(260) ? S(260) : w; }
 static void draw_tabs(int x, int y, int w, int h)
 {
-    int i, tx, total = 0, tools = S(76);
+    int i, tx, total = 0, tools = S(110);
     box(x, y, w, h, C_TABS); tabBar = rc(x, y, w - tools, h); zone(x, y, w, h, Z_TABS, 0);
     for (i = 0; i < nDocs; i++) total += tab_w(docs[i]);
     if (tabX > total - (w - tools)) tabX = total - (w - tools); if (tabX < 0) tabX = 0;
@@ -320,8 +338,8 @@ static void draw_tabs(int x, int y, int w, int h)
         Doc *d = docs[i]; int tw = tab_w(d), on = d == D, over, ox; RECT keep;
         if (tx + tw > x && tx < x + w - tools) {
             int vx = tx < x ? x : tx, vr = tx + tw < x + w - tools ? tx + tw : x + w - tools;
-            over = zone(vx, y, vr - vx, h, Z_TAB, i); tip(d->path); box(tx, y, tw - 1, h, on ? C_EDIT : C_TAB);
-            badge(doc_name(d), tx + S(10), y, h); text(F_UI, on ? C_WHITE : RGB(150,150,150), tx + S(32), y, tw - S(62), h, doc_name(d), -1, DT_END_ELLIPSIS);
+            over = zone(vx, y, vr - vx, h, Z_TAB, i); tip(d->gone ? L"This file was deleted or moved by another program. Save it to put it back." : d->path); box(tx, y, tw - 1, h, on ? C_EDIT : C_TAB); if (on) box(tx, y, tw - 1, S(1), C_FOCUS);
+            badge(doc_name(d), tx + S(10), y, h); text(F_UI, d->gone ? RGB(240,120,110) : on ? C_WHITE : RGB(150,150,150), tx + S(32), y, tw - S(62), h, doc_name(d), -1, DT_END_ELLIPSIS); if (d->gone) { int nw = width(F_UI, doc_name(d), -1); box(tx + S(32), y + h / 2 + 1, nw < tw - S(62) ? nw : tw - S(62), 1, RGB(240,120,110)); }
             ox = tx + tw - S(27);
             if (ox < x + w - tools - S(20)) {
                 int cl = zone(ox, y + (h - S(20)) / 2, S(20), S(20), Z_TABX, i); tip(L"Close (Ctrl+W)"); if (cl) blend(ox, y + (h - S(20)) / 2, S(20), S(20), C_WHITE, 36);
@@ -331,7 +349,7 @@ static void draw_tabs(int x, int y, int w, int h)
         tx += tw;
     }
     unclip();
-    if (D) { icon_button(x + w - S(68), y + (h - S(26)) / 2, S(26), 0xE768, Z_CMD, C_RUN, L"Run this file (F5)", 0, F_ICON); icon_button(x + w - S(36), y + (h - S(26)) / 2, S(26), 0xE712, Z_CMD, C_MORE, L"More", 0, F_ICON); }
+    if (D) { icon_button(x + w - S(102), y + (h - S(26)) / 2, S(26), 0xE774, Z_CMD, C_SERVE, L"Open with HTTP server (Ctrl+F5)", server_on(), F_ICON); icon_button(x + w - S(68), y + (h - S(26)) / 2, S(26), 0xE768, Z_CMD, C_RUN, L"Run this file (F5)", 0, F_ICON); icon_button(x + w - S(36), y + (h - S(26)) / 2, S(26), 0xE712, Z_CMD, C_MORE, L"More", 0, F_ICON); }
 }
 
 /* ---------- the text ---------- */
@@ -546,6 +564,7 @@ static void draw_quick(void)
     }
 }
 
+static void draw_settings(void);
 static void draw_tip(void)
 {
     int w, h = S(24), x, y;
@@ -567,7 +586,9 @@ static void draw_crumbs(int x, int y, int w, int h)
 static void render(void)
 {
     int th = S(30), sh = S(22), x = S(48), y = th, h = H - th - sh, w, ph = 0, k;
-    nZones = 0; nCars = 0; draw_title(); draw_activity(y, h); draw_status(H - sh, sh);
+    nZones = 0; nCars = 0; draw_title();
+    if (setOn) { draw_settings(); draw_tip(); GdiFlush(); stale = 0; return; }
+    draw_activity(y, h); draw_status(H - sh, sh);
     if (sideOn) {
         int sw = sideW; if (sw > W - x - S(200)) sw = W - x - S(200); if (sw < S(120)) sw = S(120);
         box(x, y, sw, h, C_SIDE); zone(x, y, sw, h, Z_DEAD, 6); if (view == V_FILES) draw_files(x, y, sw, h); else draw_search(x, y, sw, h);
@@ -579,6 +600,7 @@ static void render(void)
     else draw_welcome(x, y, w, h - ph);
     if (panelOn) draw_panel(x, y + h - ph, w, ph);
     if (sideOn) zone(x - S(3), y, S(6), h, Z_SPLIT, 0);
+    if (rowMoving) { const WCHAR *n = leaf(treePath); int nw = width(F_UI, n, -1) + S(16); shadow(mouse.x + S(12), mouse.y + S(8), nw, S(22)); box(mouse.x + S(12), mouse.y + S(8), nw, S(22), C_PICK); text(F_UI, C_WHITE, mouse.x + S(20), mouse.y + S(8), nw, S(22), n, -1, 0); }
     if (quickOn) draw_quick();
     draw_tip(); GdiFlush(); stale = 0;
 }

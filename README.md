@@ -6,11 +6,14 @@ A small, fast code editor for Windows that looks and works like VS Code. Written
 
 ## Install
 
-Download this repo and run `install.bat`. The first time, it downloads the Tiny C Compiler (0.5 MB, checked), then builds `Klyntiq.exe` and adds a Start Menu shortcut. To remove it, choose **Help > Uninstall Klyntiq** or run `uninstall.bat`.
+Download this repo and run `install.bat`. The first time, it downloads the Tiny C Compiler (0.5 MB, checked), then builds `Klyntiq.exe` and adds a Start Menu shortcut. To remove it, choose **Settings > About and uninstall** or run `uninstall.bat`.
 
 ## Features
 
-- Project tree: open a folder, make, rename and delete files (deleted files go to the Recycle Bin)
+- File explorer: new, rename, duplicate, cut, copy, paste, drag to move, and delete to the Recycle Bin. `Ctrl+Z` takes back a rename or a move. Typing `css/site.css` as a new name also makes the folder
+- **Auto Save** in the File menu saves one second after you stop typing
+- **HTTP server**: the globe button next to Run, `Ctrl+F5`, or right-click a file or folder. Pages open from `http://localhost` and reload when you save. `.php` files use your PHP. Only this PC can open them, and hidden files like `.env` are never sent
+- Full-screen settings (`Ctrl+,`) with sections for files, editor, appearance, server, shortcuts and uninstall
 - Tabs with unsaved marks. Unsaved text survives closing the editor
 - Find and replace in the file and in all project files, with match case and whole words
 - `Ctrl+P` go to file, `Ctrl+Shift+P` all commands, `Ctrl+G` go to line
@@ -19,7 +22,7 @@ Download this repo and run `install.bat`. The first time, it downloads the Tiny 
 - Terminal (`Ctrl+J`) and `F5` to run C#, JavaScript, TypeScript, PHP, Python, C, Java, Go, HTML and more
 - Keeps the encoding and line endings of every file, and warns when another program changed it
 
-All keys: **Help > Keyboard Shortcuts**.
+All keys: **Settings > Keyboard shortcuts**.
 
 Not included: extensions, debugger, Git view, language servers, folding, split view, word wrap.
 
@@ -29,7 +32,10 @@ Not included: extensions, debugger, Git view, language servers, folding, split v
 |---|---|
 | `src/buffer.c` | Text, cursors, undo, loading and saving |
 | `src/lang.c` | Colouring and formatting |
-| `src/files.c` | Project tree, search, Windows dialogs |
+| `src/files.c` | Reading folders, search, Windows dialogs |
+| `src/tree.c` | File explorer: new, rename, move, copy, delete |
+| `src/server.c` | HTTP server |
+| `src/settings.c` | Settings page |
 | `src/term.c` | Terminal |
 | `src/ui.c` | Drawing |
 | `src/main.c` | Keys, mouse, commands, session |

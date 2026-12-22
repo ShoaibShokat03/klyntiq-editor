@@ -28,11 +28,14 @@ static Node *tree, **rows; static int nRows, capRows;
 
 static int node_path(Node *x, WCHAR *out) { if (!x->up) { lstrcpyW(out, root); return 1; } return node_path(x->up, out) && join(out, out, x->name); }
 static void free_node(Node *x) { int i; if (!x) return; for (i = 0; i < x->n; i++) free_node(x->kid[i]); free(x->kid); free(x->name); free(x); }
+static void *from_dll(const WCHAR *dll, const char *name) { HMODULE m = LoadLibraryW(dll); return m ? (void *)GetProcAddress(m, name) : 0; }
+static int (WINAPI *natural)(const WCHAR *, const WCHAR *);
 static int by_name(const void *a, const void *b)
 {
     Node *x = *(Node **)a, *y = *(Node **)b; int c;
     if (x->dir != y->dir) return y->dir - x->dir;
-    c = lstrcmpiW(x->name, y->name); return c ? c : lstrcmpW(x->name, y->name);
+    if (!natural && !(natural = from_dll(L"shlwapi.dll", "StrCmpLogicalW"))) natural = (void *)lstrcmpiW;
+    c = natural(x->name, y->name);         /* file2 before file10 */ return c ? c : lstrcmpW(x->name, y->name);
 }
 
 static void read_dir(Node *x)
@@ -56,7 +59,7 @@ static void read_dir(Node *x)
     for (i = 0; i < was; i++) if (old[i]->depth == -1) free(old[i]); else free_node(old[i]);
     free(old); x->kid = kid; x->n = n; x->read = 1;
     if (n) qsort(kid, n, sizeof *kid, by_name);
-    for (i = 0; i < n; i++) { int j; for (j = 0; j < kid[i]->n; j++) kid[i]->kid[j]->up = kid[i]; if (kid[i]->dir && kid[i]->open) read_dir(kid[i]); }
+    for (i = 0; i < n; i++) { int j; for (j = 0; j < kid[i]->n; j++) kid[i]->kid[j]->up = kid[i]; if (kid[i]->dir && kid[i]->open) read_dir(kid[i]); else kid[i]->read = 0; }      /* closed folders are read again when they open */
 }
 
 static void add_rows(Node *x)
@@ -76,6 +79,7 @@ static Node *open_to(const WCHAR *path)         /* opens the folders above a fil
         const WCHAR *e = p; int i, n; while (*e && *e != '\\') e++;
         n = (int)(e - p); if (!x->read) read_dir(x);
         for (i = 0; i < x->n; i++) if (lstrlenW(x->kid[i]->name) == n && !_wcsnicmp(x->kid[i]->name, p, n)) break;
+        if (i == x->n) { read_dir(x); for (i = 0; i < x->n; i++) if (lstrlenW(x->kid[i]->name) == n && !_wcsnicmp(x->kid[i]->name, p, n)) break; }
         if (i == x->n) { list_rows(); return 0; }
         x->open = 1; x = x->kid[i]; p = *e ? e + 1 : e;
     }
@@ -219,27 +223,18 @@ typedef struct { DWORD size; HWND owner; HINSTANCE inst; const WCHAR *filter; WC
     const WCHAR *dir, *caption; DWORD flags; WORD off, extOff; const WCHAR *defExt; LPARAM data; void *hook; const WCHAR *tmpl; void *r1; DWORD r2, flagsEx; } OFN;
 typedef struct { HWND owner; UINT what; const WCHAR *from, *to; WORD flags; BOOL aborted; void *maps; const WCHAR *title; } SHOP;
 
-static void *from_dll(const WCHAR *dll, const char *name) { HMODULE m = LoadLibraryW(dll); return m ? (void *)GetProcAddress(m, name) : 0; }
 static int shell_open(const WCHAR *verb, const WCHAR *file, const WCHAR *args)
 {
     INT_PTR (WINAPI *f)(HWND, const WCHAR *, const WCHAR *, const WCHAR *, const WCHAR *, int) = from_dll(L"shell32.dll", "ShellExecuteW");
     return f && f(wnd, verb, file, args, 0, SW_SHOWNORMAL) > 32;
 }
-static int recycle(const WCHAR *path)
-{
-    int (WINAPI *f)(SHOP *) = from_dll(L"shell32.dll", "SHFileOperationW"); SHOP op; WCHAR two[PATHS + 2];
-    memset(&op, 0, sizeof op); lstrcpynW(two, path, PATHS); two[lstrlenW(two) + 1] = 0;
-    op.owner = wnd; op.what = 3; op.from = two; op.flags = 0x40 | 0x10 | 0x4000;     /* recycle bin; Windows still asks if it can't be put there */
-    return f && !f(&op) && !op.aborted;
-}
-
 static const WCHAR filters[] = L"All files\0*.*\0Code files\0*.cs;*.html;*.htm;*.css;*.js;*.jsx;*.ts;*.tsx;*.php;*.json;*.py;*.c;*.h;*.cpp;*.java;*.sql;*.md;*.xml\0";
 static int file_dialog(int save, WCHAR *out, int max, const WCHAR *defExt)
 {
     BOOL (WINAPI *f)(OFN *) = from_dll(L"comdlg32.dll", save ? "GetSaveFileNameW" : "GetOpenFileNameW"); OFN o; WCHAR here[PATHS];
     if (!f) return 0;
     memset(&o, 0, sizeof o); o.size = sizeof o; o.owner = wnd; o.filter = filters; o.file = out; o.maxFile = max; o.defExt = defExt;
-    if (D && D->path) { folder_of(D->path, here); o.dir = here; } else if (*root) o.dir = root;
+    if (!save && D && D->path) { folder_of(D->path, here); o.dir = here; } else if (*root) o.dir = root;
     o.flags = 0x80000 | 0x800 | 0x8 | 0x4 | (save ? 0x2 : 0x1000 | 0x200);
     return f(&o);
 }

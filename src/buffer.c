@@ -4,6 +4,7 @@ typedef struct { int l, c; } Pos;                       /* line, character */
 typedef struct { Pos a, p; int want; } Cur;             /* anchor, caret, wanted x when moving up and down (-1 = none) */
 typedef struct { WCHAR *t; int n, cap; WORD st; BYTE eol; } Line;   /* cap 0 = text still lives in the loaded file block */
 typedef struct { Pos a; WCHAR *del, *ins; int nd, ni, group; Cur *before, *after; int nb, na; } Op;
+static int newTab = 4;                                  /* indentation of new files */
 enum { UTF8, UTF8BOM, UTF16LE, UTF16BE, ANSI };
 enum { LF = 1, CRLF = 2 };
 enum { G_OTHER, G_TYPE, G_ERASE };
@@ -13,7 +14,7 @@ typedef struct {
     Line *L; int nL, capL, stOk; WCHAR *base;
     Cur *cur; int nCur, capCur;
     Op *ops; int nOps, at, capOps, savedAt, group, groupKind; DWORD groupTime; Cur *stash; int nStash;
-    unsigned ver, backedUp; int backupId;
+    unsigned ver, backedUp, goneVer; int backupId, gone;             /* gone: its file was deleted or moved by another program */
     double sx, sy, tx, ty;                              /* scroll position and where it is gliding to */
     FILETIME stamp;
 } Doc;
@@ -281,6 +282,7 @@ static void guess_indent(Doc *d)
         if (n == 2 || n == 6) two++; else if (n == 4) four++;
     }
     d->spaces = tabs <= two + four; d->tab = two * 2 > four && two ? 2 : 4;
+    if (!tabs && !two && !four) d->tab = newTab;
     if (!d->spaces) d->tab = 4;
 }
 

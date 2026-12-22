@@ -1,0 +1,161 @@
+/* A small web server for the page you are working on. It listens on this PC only (127.0.0.1), and pages reload when a file is saved. */
+
+typedef UINT_PTR Sock;
+typedef struct { short family; WORD port; DWORD addr; char zero[8]; } Addr;
+static int (WINAPI *wsStart)(WORD, void *), (WINAPI *wsBind)(Sock, Addr *, int), (WINAPI *wsListen)(Sock, int), (WINAPI *wsRecv)(Sock, char *, int, int), (WINAPI *wsSend)(Sock, const char *, int, int), (WINAPI *wsClose)(Sock), (WINAPI *wsOpt)(Sock, int, int, const void *, int), (WINAPI *wsShut)(Sock, int);
+static Sock (WINAPI *wsSocket)(int, int, int), (WINAPI *wsAccept)(Sock, void *, int *);
+static volatile Sock listener; static WCHAR *volatile srvRoot; static int phpTerm, phpPort; static WCHAR phpRoot[PATHS], openUrl[3 * PATHS]; static volatile LONG liveGen;
+
+static const char *mime(const WCHAR *path)
+{
+    static const struct { const WCHAR *ext; const char *type; } a[] = {
+        { L"html htm", "text/html" }, { L"css", "text/css; charset=utf-8" }, { L"js mjs cjs", "text/javascript; charset=utf-8" }, { L"json map", "application/json; charset=utf-8" }, { L"xml", "text/xml" }, { L"svg", "image/svg+xml" },
+        { L"png", "image/png" }, { L"jpg jpeg", "image/jpeg" }, { L"gif", "image/gif" }, { L"webp", "image/webp" }, { L"avif", "image/avif" }, { L"ico", "image/x-icon" }, { L"bmp", "image/bmp" },
+        { L"mp4 m4v", "video/mp4" }, { L"webm", "video/webm" }, { L"mp3", "audio/mpeg" }, { L"wav", "audio/wav" }, { L"ogg", "audio/ogg" }, { L"m4a", "audio/mp4" },
+        { L"woff", "font/woff" }, { L"woff2", "font/woff2" }, { L"ttf", "font/ttf" }, { L"otf", "font/otf" }, { L"pdf", "application/pdf" }, { L"wasm", "application/wasm" }, { L"webmanifest", "application/manifest+json" }, { L"zip", "application/zip" }, { 0, 0 } };
+    const WCHAR *e = wcsrchr(leaf(path), '.'); BYTE b[1024]; DWORD n = 0; HANDLE h; int i;
+    if (e) for (e++, i = 0; a[i].ext; i++) if (list_has(a[i].ext, e, lstrlenW(e), 1)) return a[i].type;
+    h = CreateFileW(path, GENERIC_READ, 7, 0, OPEN_EXISTING, 0, 0); if (h != INVALID_HANDLE_VALUE) { ReadFile(h, b, sizeof b, &n, 0); CloseHandle(h); }
+    return looks_binary(b, n) ? "application/octet-stream" : "text/plain; charset=utf-8";
+}
+
+static int send_all(Sock s, const char *b, int n) { while (n > 0) { int k = wsSend(s, b, n > 65536 ? 65536 : n, 0); if (k <= 0) return 0; b += k; n -= k; } return 1; }
+static void answer(Sock s, const char *status, const char *type, const char *body, int n, int head, const char *more)
+{
+    char h[4 * PATHS + 400]; int k = _snprintf(h, sizeof h, "HTTP/1.1 %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n%s\r\n", status, type, n, more);
+    if (k > 0 && send_all(s, h, k) && !head) send_all(s, body, n);
+}
+static int url_part(const WCHAR *w, char *out, int max)      /* a path as it is written in an address */
+{
+    char u[4 * PATHS]; int i, k = 0, n = WideCharToMultiByte(CP_UTF8, 0, w, -1, u, sizeof u, 0, 0) - 1;
+    for (i = 0; i < n && k < max - 4; i++) { BYTE c = u[i]; if (c == '\\') c = '/'; if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || (c && strchr("/-_.~", c))) out[k++] = c; else k += sprintf(out + k, "%%%02X", c); }
+    out[k] = 0; return k;
+}
+static int live_script(char *out) { return liveOn ? sprintf(out, "<script>(function(){var v='%ld';function p(){fetch('/__klyntiq_live?v='+v).then(function(r){return r.text()}).then(function(t){if(t!=v)location.reload();else p()}).catch(function(){setTimeout(p,1500)})}p()})()</script>", liveGen) : (*out = 0); }
+
+static void list_folder(Sock s, const WCHAR *dir, const char *url, int head)
+{
+    char *b, u[4 * PATHS], live[600]; int n, cap = 0, pass; WCHAR p[PATHS]; WIN32_FIND_DATAW f; HANDLE h; const char *c; b = grow(0, 4000, &cap, 1);
+    n = sprintf(b, "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Files</title><style>body{font:15px Segoe UI,sans-serif;background:#1e1e1e;color:#ccc;margin:40px auto;max-width:760px;padding:0 20px}a{display:block;padding:7px 10px;color:#4daafc;text-decoration:none;border-radius:4px}a:hover{background:#2a2d2e}h1{font-size:20px;font-weight:600}</style><h1>Files in this folder</h1>");
+    if (url[1]) n += sprintf(b + n, "<a href='../'>../</a>");
+    for (pass = 0; pass < 2; pass++) {
+        if (!join(p, dir, L"*") || (h = FindFirstFileW(p, &f)) == INVALID_HANDLE_VALUE) break;
+        do {
+            int isDir = (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0, i; if (isDir == pass || f.cFileName[0] == '.') continue;
+            b = grow(b, n + 8 * PATHS, &cap, 1); url_part(f.cFileName, u, sizeof u); n += sprintf(b + n, "<a href='%s%s'>", u, isDir ? "/" : "");
+            i = WideCharToMultiByte(CP_UTF8, 0, f.cFileName, -1, u, sizeof u, 0, 0); for (c = u; i-- > 1; c++) if (*c == '&') n += sprintf(b + n, "&amp;"); else if (*c == '<') n += sprintf(b + n, "&lt;"); else b[n++] = *c;
+            n += sprintf(b + n, "%s</a>", isDir ? "/" : "");
+        } while (FindNextFileW(h, &f)); FindClose(h);
+    }
+    b = grow(b, n + 700, &cap, 1); live_script(live); n += sprintf(b + n, "%s", live); answer(s, "200 OK", "text/html; charset=utf-8", b, n, head, ""); free(b);
+}
+
+static void send_file(Sock s, const WCHAR *path, const char *req, int head)
+{
+    const char *type = mime(path), *r; char h[600], live[600], *b; LARGE_INTEGER z, at; __int64 from = 0, to; DWORD k; int n, part = 0;
+    HANDLE f = CreateFileW(path, GENERIC_READ, 7, 0, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, 0); SetLastError(0);
+    if (f == INVALID_HANDLE_VALUE || GetFileType(f) != FILE_TYPE_DISK || ((z.LowPart = GetFileSize(f, (DWORD *)&z.HighPart)) == 0xFFFFFFFF && GetLastError())) { if (f != INVALID_HANDLE_VALUE) CloseHandle(f); answer(s, "403 Forbidden", "text/plain", "This file can't be read.", 24, head, ""); return; }
+    if (!strcmp(type, "text/html") && z.QuadPart < 20 << 20) {      /* pages get the small script that reloads them */
+        int extra = live_script(live), end; n = (int)z.QuadPart; b = malloc(n + extra + 1); if (!ReadFile(f, b, n, &k, 0)) k = 0; CloseHandle(f); n = k;
+        if (n > 1 && ((BYTE)b[0] == 0xFF || (BYTE)b[0] == 0xFE)) extra = 0;
+        for (end = n - 7; end >= 0 && _strnicmp(b + end, "</body>", 7); end--) ; if (end < 0) end = n;
+        type = !n || MultiByteToWideChar(CP_UTF8, 8, b, n, 0, 0) ? "text/html; charset=utf-8" : "text/html";
+        memmove(b + end + extra, b + end, n - end); memcpy(b + end, live, extra); answer(s, "200 OK", type, b, n + extra, head, ""); free(b); return;
+    }
+    to = z.QuadPart - 1;
+    if ((r = strstr(req, "\r\nrange: bytes=")) && z.QuadPart) {     /* videos ask for a piece at a time */
+        r += 15; part = 1; if (*r == '-') { from = z.QuadPart - _atoi64(r + 1); if (from < 0) from = 0; } else { from = _atoi64(r); while (*r >= '0' && *r <= '9') r++; if (*r == '-' && r[1] >= '0' && r[1] <= '9') to = _atoi64(r + 1); }
+        if (to >= z.QuadPart) to = z.QuadPart - 1; if (from > to) { CloseHandle(f); answer(s, "416 Range Not Satisfiable", "text/plain", "", 0, head, ""); return; }
+    }
+    n = sprintf(h, "HTTP/1.1 %s\r\nContent-Type: %s\r\nContent-Length: %I64d\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n", part ? "206 Partial Content" : "200 OK", type, to - from + 1);
+    if (part) n += sprintf(h + n, "Content-Range: bytes %I64d-%I64d/%I64d\r\n", from, to, z.QuadPart); n += sprintf(h + n, "\r\n");
+    if (send_all(s, h, n) && !head) { b = malloc(65536); at.QuadPart = from; SetFilePointer(f, at.LowPart, &at.HighPart, FILE_BEGIN); while (from <= to && ReadFile(f, b, to - from + 1 > 65536 ? 65536 : (DWORD)(to - from + 1), &k, 0) && k && send_all(s, b, k)) from += k; free(b); }
+    CloseHandle(f);
+}
+
+static int hex(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; }
+/* The file an address means. Nothing outside the folder, and no hidden names like .env or .git. */
+static int file_for(const WCHAR *top, const char *url, WCHAR *out)
+{
+    char u[2048]; WCHAR w[2048], *s, *e; int i, k = 0;
+    for (i = 0; url[i] && k < 2046; i++) { char c = url[i]; if (c == '%') { int a = hex(url[i + 1]), b = a < 0 ? -1 : hex(url[i + 2]); if (b < 0) return 0; c = (char)(a * 16 + b); i += 2; } if ((BYTE)c < ' ' || c == '\\' || c == ':') return 0; u[k++] = c; } u[k] = 0;
+    if (!MultiByteToWideChar(CP_UTF8, 8, u, -1, w, 2048)) return 0;
+    lstrcpynW(out, top, PATHS);
+    for (s = w; *s; s = e) { while (*s == '/') s++; if (!*s) break; for (e = s; *e && *e != '/'; e++) ; if (*e) *e++ = 0; if ((*s == '.' && lstrcmpW(s, L".well-known")) || s[lstrlenW(s) - 1] == '.' || s[lstrlenW(s) - 1] == ' ' || !join(out, out, s)) return 0; }
+    return 1;
+}
+static void handle(Sock s, char *req, char *lower)
+{
+    WCHAR p[PATHS], q[PATHS], top[PATHS]; char *url = strchr(req, ' '), *e, *host, more[4 * PATHS]; int head = !strncmp(req, "HEAD ", 5), n;
+    if (!url || (!head && strncmp(req, "GET ", 4))) { answer(s, "405 Method Not Allowed", "text/plain", "Only pages and files can be opened here.", 40, 0, ""); return; }
+    *url++ = 0; if (!(e = strpbrk(url, " \r\n"))) return; *e = 0;
+    host = strstr(lower, "\r\nhost: "); host = host ? host + 8 : ""; n = !strncmp(host, "localhost", 9) || !strncmp(host, "127.0.0.1", 9) ? host[9] : 'x';
+    if (n != ':' && n != '\r') { answer(s, "403 Forbidden", "text/plain", "Wrong address.", 14, head, ""); return; }      /* another web site must not read these files through a name of its own */
+    if (!strncmp(url, "/__klyntiq_live", 15)) {
+        LONG was = strchr(url, '=') ? strtol(strchr(url, '=') + 1, 0, 10) : 0; char v[20]; for (n = 0; n < 130 && listener && was == liveGen; n++) Sleep(150);
+        n = sprintf(v, "%ld", liveGen); answer(s, "200 OK", "text/plain", v, n, head, ""); return;
+    }
+    if ((e = strpbrk(url, "?#"))) *e = 0; lstrcpynW(top, srvRoot, PATHS);
+    if (*url != '/' || !file_for(top, url, p)) { answer(s, "404 Not Found", "text/plain", "Not found", 9, head, ""); return; }
+    if (is_dir(p)) {
+        n = (int)strlen(url); if (url[n - 1] != '/') { while (url[1] == '/') url++; _snprintf(more, sizeof more, "Location: %s/\r\n", url); more[sizeof more - 1] = 0; answer(s, "302 Found", "text/plain", "", 0, head, more); return; }
+        if ((join(q, p, L"index.html") && is_file(q)) || (join(q, p, L"index.htm") && is_file(q))) send_file(s, q, lower, head); else list_folder(s, p, url, head);
+    } else if (is_file(p)) send_file(s, p, lower, head);
+    else answer(s, "404 Not Found", "text/plain", "Not found", 9, head, "");
+}
+static DWORD WINAPI serve_one(void *arg)
+{
+    Sock s = (Sock)arg; char *b = malloc(16384); int n = 0, k, i, wait = 10000; wsOpt(s, 0xFFFF, 0x1006, &wait, 4); wsOpt(s, 0xFFFF, 0x1005, &wait, 4);
+    while (n < 8190 && (k = wsRecv(s, b + n, 8190 - n, 0)) > 0) { n += k; b[n] = 0; if (strstr(b, "\r\n\r\n")) break; } b[n] = 0;
+    if (strstr(b, "\r\n\r\n")) { for (i = 0; i <= n; i++) b[8192 + i] = b[i] >= 'A' && b[i] <= 'Z' ? b[i] + 32 : b[i]; handle(s, b, b + 8192); }
+    wsShut(s, 1); while (wsRecv(s, b, 8000, 0) > 0) ; wsClose(s); free(b); return 0;
+}
+static DWORD WINAPI serve(void *arg) { Sock me = (Sock)arg, s; while (listener == me) { s = wsAccept(me, 0, 0); if (s == (Sock)-1) { if (listener != me) break; Sleep(50); continue; } start_thread(serve_one, (void *)s); } return 0; }
+
+static Sock take_port(int *port)                /* the wanted port, or the next one that is free */
+{
+    static int ready; char data[600]; const WCHAR *w = L"ws2_32.dll"; Addr a; Sock s; int i, one = 1;
+    if (!ready) {
+        wsStart = from_dll(w, "WSAStartup"); wsSocket = from_dll(w, "socket"); wsBind = from_dll(w, "bind"); wsListen = from_dll(w, "listen"); wsAccept = from_dll(w, "accept"); wsRecv = from_dll(w, "recv"); wsSend = from_dll(w, "send"); wsClose = from_dll(w, "closesocket"); wsOpt = from_dll(w, "setsockopt"); wsShut = from_dll(w, "shutdown");
+        if (!wsStart || !wsShut || wsStart(0x202, data)) return 0; ready = 1;
+    }
+    for (i = 0; i < 60; i++, ++*port) {
+        if ((s = wsSocket(2, 1, 6)) == (Sock)-1) return 0; wsOpt(s, 0xFFFF, ~4, &one, 4); memset(&a, 0, sizeof a); a.family = 2; a.port = (WORD)(*port << 8 | (*port >> 8 & 255)); a.addr = 0x0100007F;
+        if (!wsBind(s, &a, sizeof a) && !wsListen(s, 50)) return s; wsClose(s);
+    }
+    return 0;
+}
+static int srvLive(void) { return listener != 0; }
+static int server_on(void) { return listener || (phpTerm && term_by(phpTerm)); }
+static void stop_server(void)
+{
+    Sock s = listener; int i, was = server_on(); listener = 0; if (s) wsClose(s);
+    if (phpTerm) for (i = 0; i < nTerms; i++) if (terms[i]->id == phpTerm) { close_term(i); break; } phpTerm = 0; if (was) say(L"Server stopped"); redraw();
+}
+static void saved_file(const WCHAR *p) { if (listener && under(p, srvRoot)) InterlockedIncrement(&liveGen); }
+
+static void show_url(int port, const WCHAR *top, const WCHAR *path, int wait)
+{
+    char u[4 * PATHS]; const WCHAR *r = path + lstrlenW(top); while (*r == '\\') r++; url_part(r, u, sizeof u); _snwprintf(openUrl, 3 * PATHS, L"http://localhost:%d/%S%s", port, u, *r && is_dir(path) ? L"/" : L""); openUrl[3 * PATHS - 1] = 0;
+    if (wait) SetTimer(wnd, T_URL, 900, 0); else if (!testing && !shell_open(0, openUrl, 0)) say(L"Could not open the browser. The address is %.200s", openUrl); else say(L"Serving %.200s", openUrl);
+}
+static void open_served(const WCHAR *path)      /* a file, or a folder which then becomes the top of the site */
+{
+    WCHAR top[PATHS], p[PATHS], php[PATHS], q[3 * PATHS], c[4 * PATHS], *f; int dir = is_dir(path), port, isPhp; const WCHAR *e = wcsrchr(leaf(path), '.');
+    lstrcpynW(p, path, PATHS); if (!dir && !is_file(p)) { say(L"Save the file first."); return; }
+    isPhp = dir ? join(q, p, L"index.php") && is_file(q) && !(join(q, p, L"index.html") && is_file(q)) : e && !lstrcmpiW(e, L".php");
+    if (dir) lstrcpyW(top, p); else if (*root && under(p, root)) lstrcpyW(top, root); else folder_of(p, top);
+    if (isPhp) {                                /* PHP needs its own server, shown in the terminal */
+        if (!SearchPathW(0, L"php.exe", 0, PATHS, php, &f)) { lstrcpyW(php, L"C:\\xampp\\php\\php.exe"); if (!is_file(php)) { say(L"PHP was not found. Install PHP to serve .php files."); return; } }
+        if (phpTerm && term_by(phpTerm) && (dir ? !lstrcmpiW(phpRoot, top) : under(p, phpRoot))) { show_url(phpPort, phpRoot, p, 0); return; }
+        if (phpTerm) { int i; for (i = 0; i < nTerms; i++) if (terms[i]->id == phpTerm) { close_term(i); break; } phpTerm = 0; }
+        port = portWanted + 100; { Sock s = take_port(&port); if (!s) { say(L"No free port was found for the server."); return; } wsClose(s); }
+        lstrcpyW(phpRoot, top); phpPort = port; _snwprintf(c, 4 * PATHS, L"cmd.exe /s /k \"\"%s\" -S 127.0.0.1:%d -t \"%s\"\"", php, port, top); c[4 * PATHS - 1] = 0;
+        phpTerm = open_terminal(c, top, L"PHP server", 0); if (phpTerm) { focusAt = D ? AT_TEXT : AT_NONE; show_url(port, top, p, 1); } return;
+    }
+    if (!listener || (dir ? lstrcmpiW(srvRoot, top) : !under(p, srvRoot))) {
+        srvRoot = dup(top);                     /* the old text may still be read by a page being sent, so it is not freed */
+        if (!listener) { Sock s; port = portWanted; s = take_port(&port); if (!s) { say(L"No free port was found for the server."); return; } srvPort = port; if (!liveGen) liveGen = (GetTickCount() & 0xFFFFFF) + 1; listener = s; start_thread(serve, (void *)s); }
+    }
+    show_url(srvPort, srvRoot, p, 0); redraw();
+}
