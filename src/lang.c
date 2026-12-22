@@ -5,7 +5,7 @@ enum { K_TEXT, K_WORD, K_FLOW, K_TYPE, K_FUNC, K_VAR, K_STR, K_NUM, K_REM, K_TAG
 static const COLORREF ink[K_COUNT] = { RGB(212,212,212), RGB(86,156,214), RGB(197,134,192), RGB(78,201,176), RGB(220,220,170), RGB(156,220,254), RGB(206,145,120),
     RGB(181,206,168), RGB(106,153,85), RGB(86,156,214), RGB(156,220,254), RGB(215,186,125), RGB(86,156,214) };
 
-enum { HASH = 1, SLASH = 2, BLOCK = 4, TICK = 8, TRIPLE = 16, DOLLAR = 32, NOCASE = 64, PREPROC = 128, REGEX = 256, DASH = 512, VERB = 1024, NOBACK = 2048, BRACES = 4096, ONEQUOTE = 8192 };
+enum { HASH = 1, SLASH = 2, BLOCK = 4, TICK = 8, TRIPLE = 16, DOLLAR = 32, NOCASE = 64, PREPROC = 128, REGEX = 256, DASH = 512, VERB = 1024, NOBACK = 2048, BRACES = 4096, ONEQUOTE = 8192, HOLES = 16384 };
 enum { M_CODE, M_HTML, M_XML, M_CSS, M_JSON, M_MARK, M_KEY, M_PLAIN };
 typedef struct { const WCHAR *name, *ext; int mode, flags; const WCHAR *words, *flow, *rem; } Lang;
 
@@ -37,6 +37,7 @@ static const Lang langs[] = {
     { L"YAML", L"yml yaml", M_KEY, HASH, L"true false null yes no", L"", L"#" },
     { L"INI", L"ini toml env conf cfg properties gitignore editorconfig", M_KEY, HASH, L"true false", L"", L"#" },
     { L"Markdown", L"md markdown", M_MARK, 0, L"", L"", 0 },
+    { L"Asaan", L"an", M_CODE, SLASH|BLOCK|TRIPLE|BRACES|HOLES, L"let var fn class interface enum extends implements override private secret this super true false null async server page view api table theme style state computed watch allow fails test int float decimal bool string bytes", L"if else for while in match break continue return try catch fail await import from export", L"//" },      /* new languages go to the end: the session file keeps their numbers */
 };
 #define N_LANGS (sizeof langs / sizeof *langs)
 
@@ -87,6 +88,25 @@ static int at_text(const WCHAR *t, int n, int i, const WCHAR *s) { int k = lstrl
 static int letter(WCHAR c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c >= 0x80; }
 static int digit(WCHAR c) { return c >= '0' && c <= '9'; }
 
+/* Asaan: a value inside text, "Hello {name}". Gives the place of the closing bracket, or -1. */
+static int hole_end(const WCHAR *t, int i, int n)
+{
+    int depth = 1, in = 0, k;
+    for (; i < n; i++) {
+        if (t[i] == '\\') { i++; continue; }
+        if (in) { if (t[i] == '"') in = 0; else if (t[i] == '{' && (k = hole_end(t, i + 1, n)) >= 0) i = k; continue; }
+        if (t[i] == '"') in = 1; else if (t[i] == '{') depth++; else if (t[i] == '}' && !--depth) return i;
+    }
+    return -1;
+}
+static int code(int lang, int *mode, const WCHAR *t, int i, int n, BYTE *o, const WCHAR *stop);
+static int in_text(int lang, const WCHAR *t, int i, int n, BYTE *o)      /* one step inside text that can hold values */
+{
+    int e, m = 0; if (t[i] == '\\' && i + 1 < n) { o[i] = o[i + 1] = K_ESC; return i + 2; }
+    if (t[i] == '{' && (e = hole_end(t, i + 1, n)) >= 0) { o[i] = o[e] = K_ESC; code(lang, &m, t, i + 1, e, o, 0); return e + 1; }
+    o[i] = K_STR; return i + 1;
+}
+
 /* code. mode: 0 normal, 1 in a block comment, 2 `...`, 3 and 4 triple quotes, 5 C# @"...". Stops at `stop` if given. */
 static int code(int lang, int *mode, const WCHAR *t, int i, int n, BYTE *o, const WCHAR *stop)
 {
@@ -96,7 +116,7 @@ static int code(int lang, int *mode, const WCHAR *t, int i, int n, BYTE *o, cons
         if (stop && *mode < 2 && at_text(t, n, i, stop)) return i;
         if (*mode == 1) { while (i < n && !(t[i] == '*' && i + 1 < n && t[i + 1] == '/')) i++; if (i < n) { i += 2; *mode = 0; } paint(o, s, i, K_REM); continue; }
         if (*mode == 2) { while (i < n && t[i] != '`') i += t[i] == '\\' ? 2 : 1; if (i > n) i = n; if (i < n) { i++; *mode = 0; } paint(o, s, i, K_STR); last = '"'; continue; }
-        if (*mode == 3 || *mode == 4) { WCHAR q = *mode == 3 ? '"' : '\''; while (i < n && !(t[i] == q && i + 2 < n && t[i + 1] == q && t[i + 2] == q)) i++; if (i < n) { i += 3; *mode = 0; } paint(o, s, i, K_STR); last = '"'; continue; }
+        if (*mode == 3 || *mode == 4) { WCHAR q = *mode == 3 ? '"' : '\''; while (i < n && !(t[i] == q && i + 2 < n && t[i + 1] == q && t[i + 2] == q)) if (f & HOLES) s = i = in_text(lang, t, i, n, o); else i++; if (i < n) { i += 3; *mode = 0; } paint(o, s, i, K_STR); last = '"'; continue; }
         if (*mode == 5) { while (i < n) { if (t[i] == '"') { if (i + 1 < n && t[i + 1] == '"') i++; else { i++; *mode = 0; break; } } i++; } if (i > n) i = n; paint(o, s, i, K_STR); last = '"'; continue; }
         if (c == ' ' || c == '\t') { o[i++] = K_TEXT; continue; }
         if (((f & SLASH) && c == '/' && i + 1 < n && t[i + 1] == '/') || ((f & HASH) && c == '#' && !(lang == L_PHP && i + 1 < n && t[i + 1] == '[')) || ((f & DASH) && c == '-' && i + 1 < n && t[i + 1] == '-')) {
@@ -116,6 +136,7 @@ static int code(int lang, int *mode, const WCHAR *t, int i, int n, BYTE *o, cons
             if (c == '\'' && (f & ONEQUOTE) && !(i + 2 < n && (t[i + 1] == '\\' || t[i + 2] == '\''))) { o[i++] = K_TEXT; continue; }      /* Rust lifetime */
             o[i++] = K_STR;
             while (i < n && t[i] != c) {
+                if (f & HOLES) { i = in_text(lang, t, i, n, o); continue; }
                 if (t[i] == '\\' && !(f & NOBACK) && i + 1 < n) { o[i] = o[i + 1] = K_ESC; i += 2; } else o[i++] = K_STR;
             }
             if (i < n) o[i++] = K_STR;

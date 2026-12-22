@@ -19,8 +19,10 @@ static const Setting settings[] = {
     { 3, K_PORT, C_PORTS, &portWanted, L"Port", L"The number in the address. Click it to see which ports are free. If it is busy at the start, the next free one is used." },
     { 3, K_BUTTON, C_SERVE, 0, L"Open the current file", L"The same as the Start button above the text. The address starts with http, not https. Only this PC can open it.", L"Open" },
     { 3, K_BUTTON, C_STOPSERVE, 0, L"Stop the server", L"Pages that are open in the browser stop working.", L"Stop" },
+    { 5, K_BUTTON, C_UPDATE, 0, L"Updates", upWhat, upButton },
+    { 5, K_SWITCH, 0, &upAuto, L"Look for updates by itself", L"Asks GitHub for the newest version twice a day. An Update button then appears at the top. Nothing is installed until you press it." },
     { 5, K_BUTTON, C_FEEDBACK, 0, L"Send feedback", L"Tell us about a problem or an idea, without leaving Klyntiq.", L"Write" },
-    { 5, K_BUTTON, C_ABOUT, 0, L"About Klyntiq", L"Written in C with the Windows API. It sends nothing by itself.", L"Show" },
+    { 5, K_BUTTON, C_ABOUT, 0, L"About Klyntiq", L"Written in C with the Windows API. Your files and text are never sent.", L"Show" },
     { 5, K_DANGER, C_UNINSTALL, 0, L"Uninstall Klyntiq", L"Removes the program and its shortcuts. Your projects, settings and unsaved text stay on this PC.", L"Uninstall" } };
 enum { N_SETTINGS = sizeof settings / sizeof *settings };
 

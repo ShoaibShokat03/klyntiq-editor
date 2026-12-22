@@ -21,7 +21,7 @@ To remove Klyntiq, choose **Settings > About and uninstall**, or **Windows Setti
 
 - File explorer: new, rename, duplicate, cut, copy, paste, drag to move, and delete to the Recycle Bin. Double-click a name (or press `F2`) to rename it. `Ctrl+Z` takes back a rename or a move. Typing `css/site.css` as a new name also makes the folder
 - **Auto Save** in the File menu saves one second after you stop typing
-- **New project** (`Ctrl+Shift+N`): start blank or from a template for a website, PHP, a browser game, a Node.js server, Python, TypeScript, C#, C, C++, Java, Go, Rust, Dart, PowerShell or Batch. It shows which languages are installed.
+- **New project** (`Ctrl+Shift+N`): start blank or from a template for a website, PHP, a browser game, a Node.js server, Python, TypeScript, C#, C, C++, Java, Go, Rust, Dart, Asaan, PowerShell or Batch. It shows which languages are installed.
 - **Live preview**: `Ctrl+Shift+V` or the button next to Run shows the page beside the text, as on a desktop, a tablet or a phone. It changes while you type, before you save. It uses the Edge engine (WebView2) that Windows already has, and only while it is open.
 - **HTTP server**: the Start button above the text, `Ctrl+F5`, or right-click a file or folder. The same button stops it. The number next to it is the port: click it to see which ports are free and to move the server. Only that folder is served, never the whole project. Pages open from `http://localhost` (http, not https) and reload when you save. `.php` files use your PHP. Only this PC can open them, and hidden files like `.env` are never sent
 - Full-screen settings (`Ctrl+,`) with sections for files, editor, appearance, server, shortcuts and uninstall
@@ -29,8 +29,9 @@ To remove Klyntiq, choose **Settings > About and uninstall**, or **Windows Setti
 - Find and replace in the file and in all project files, with match case and whole words
 - `Ctrl+P` go to file, `Ctrl+Shift+P` all commands, `Ctrl+G` go to line
 - Several cursors (`Ctrl+D`, `Alt+Click`), move and copy lines, comments, bracket pairs, automatic closing tags
-- Colouring for 23 languages, and indentation formatting (`Shift+Alt+F`) for bracket languages, HTML and JSX
-- Terminal (`Ctrl+J`) and `F5` to run C#, JavaScript, TypeScript, PHP, Python, C, Java, Go, HTML and more
+- Colouring for 24 languages, Asaan (`.an`) too, and indentation formatting (`Shift+Alt+F`) for bracket languages, HTML and JSX
+- Terminal (`Ctrl+J`) and `F5` to run C#, JavaScript, TypeScript, PHP, Python, C, Java, Go, Asaan, HTML and more
+- **Updates**: Klyntiq asks GitHub for a new release twice a day. When there is one, a blue **Update** button appears at the top. Press it and Klyntiq downloads the setup, checks that it is the right file (SHA-256), installs it and opens again with your files and unsaved text. Settings > About has a switch to turn the check off, and a button to check now
 - **Feedback** button at the top right and in the left bar: write about a problem or an idea without leaving Klyntiq. Only when you press Send, it sends your text, your email if you gave one, and the Klyntiq and Windows versions to the maker's private Google Sheet. The maker's phone alert goes through ntfy.sh and only says that there is new feedback
 - Keeps the encoding and line endings of every file, and warns when another program changed it
 
@@ -52,6 +53,9 @@ Not included: extensions, debugger, Git view, language servers, folding, split v
 | `src/templates.c` | New project screen and templates |
 | `src/settings.c` | Settings page |
 | `src/feedback.c` | Feedback box |
+| `src/update.c` | Looking for a new version and installing it |
+| `src/net.c` | Web requests for feedback and updates |
+| `src/version.h` | The version. Release it on GitHub with the same number, for example `v1.1` |
 | `src/term.c` | Terminal |
 | `src/ui.c` | Drawing |
 | `src/main.c` | Keys, mouse, commands, session |

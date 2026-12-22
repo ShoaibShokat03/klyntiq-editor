@@ -59,6 +59,8 @@ static const Template templates[] = {
         { "src/main.rs", "fn total(numbers: &[i32]) -> i32 {\n    numbers.iter().sum()\n}\n\nfn main() {\n    println!(\"{}\", \"{{name}}\");\n    println!(\"The total is {}\", total(&[4, 8, 15, 16, 23, 42]));\n}\n" }, { "Cargo.toml", "[package]\nname = \"{{under}}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n" }, { ".gitignore", "target/\n" } } },
     { 2, L"Dart", L"For the command line", L"a.dart", L"my_dart_app", L"dart", L"Dart", L"Press F5 to run it.", {
         { "bin/main.dart", "int total(List<int> numbers) => numbers.fold(0, (sum, n) => sum + n);\n\nvoid main() {\n  print('{{name}}');\n  print('The total is ${total([4, 8, 15, 16, 23, 42])}');\n}\n" }, { "pubspec.yaml", "name: {{under}}\nversion: 1.0.0\n\nenvironment:\n  sdk: '>=3.0.0 <4.0.0'\n" }, { ".gitignore", ".dart_tool/\nbuild/\n" } } },
+    { 2, L"Asaan", L"A program with a test", L"a.an", L"my-asaan-app", L"asaan", L"Asaan", L"Press F5 to run it. \"asaan test main.an\" runs the test.", {
+        { "main.an", "// {{name}}\n\nfn total(price: decimal, quantity: int = 1): decimal {\n  return price * decimal(quantity)\n}\n\nfn main() {\n  let shop = \"{{name}}\"\n  print(\"Welcome to {shop}\")\n\n  for i in 1..3 {\n    print(\"{i} for {total(4.50, quantity: i)}\")\n  }\n}\n\ntest \"total counts every item\" {\n  expect(total(5) == 5)\n  expect(total(4.50, quantity: 2) == 9)\n}\n" }, { ".gitignore", "*.exe\n" } } },
     { 3, L"PowerShell script", L"Lists the biggest files", L"a.ps1", L"my-script", L"powershell", L"PowerShell", L"Press F5 to run it.", {
         { "script.ps1", "# {{name}}\nparam([string]$Folder = $PSScriptRoot)\n\nWrite-Host \"The biggest files in $Folder\" -ForegroundColor Cyan\n\nGet-ChildItem -LiteralPath $Folder -File -Recurse |\n    Sort-Object Length -Descending |\n    Select-Object -First 10 @{ Name = 'KB'; Expression = { [math]::Round($_.Length / 1KB, 1) } }, Name |\n    Format-Table -AutoSize\n" } } },
     { 3, L"Batch file", L"A command line menu", L"a.bat", L"my-batch", 0, 0, L"Press F5 to run it.", {
@@ -73,6 +75,7 @@ static int has_tool(const WCHAR *t)
 {
     WCHAR p[PATHS], *f; if (!t) return 1; if (!lstrcmpW(t, L"csc")) { GetWindowsDirectoryW(p, MAX_PATH); lstrcatW(p, L"\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe"); return is_file(p); }
     if (!lstrcmpW(t, L"cc")) { join(p, exeDir, L"tcc\\tcc.exe"); return is_file(p) || SearchPathW(0, L"gcc.exe", 0, PATHS, p, &f); }
+    if (!lstrcmpW(t, L"asaan")) return find_asaan(p);
     return SearchPathW(0, t, L".exe", PATHS, p, &f) || SearchPathW(0, t, L".cmd", PATHS, p, &f);
 }
 static int new_path(WCHAR *out)                 /* the folder for the project; the reason in newErr when it can't be used */

@@ -1,6 +1,6 @@
 /* The setup window of Klyntiq. With the program inside it installs; without it (Uninstall.exe) it removes.
    Everything is for the current user only, so Windows does not ask for an administrator.
-   KlyntiqSetup.exe /quiet [/dir "folder"] [/desktop] [/menu]      installs without a window       Uninstall.exe /quiet [/all]      removes without a window */
+   KlyntiqSetup.exe /quiet [/dir "folder"] [/desktop] [/menu]      installs without a window       /update: the same without new shortcuts, and starts Klyntiq again      Uninstall.exe /quiet [/all]      removes without a window */
 #define UNICODE
 #define _UNICODE
 #include <windows.h>
@@ -11,7 +11,7 @@
 #ifndef APP
 #define APP L"Klyntiq"
 #endif
-#define VERSION L"1.0"
+#include "../src/version.h"
 #define PATHS 600
 #define HKCU ((HANDLE)(INT_PTR)(int)0x80000001)
 #define UNKEY L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" APP
@@ -124,6 +124,8 @@ static void leave_no_trace(void)                /* a running program can't delet
     if (CreateProcessW(0, c, 0, 0, 0, 0x08000000, 0, t, &s, &r)) { CloseHandle(r.hThread); CloseHandle(r.hProcess); }
 }
 
+static void start_app(void) { STARTUPINFOW s; PROCESS_INFORMATION r; WCHAR c[PATHS + 4], e[PATHS]; memset(&s, 0, sizeof s); s.cb = sizeof s; join(e, dir, L"Klyntiq.exe"); _snwprintf(c, PATHS + 4, L"\"%s\"", e); if (CreateProcessW(e, c, 0, 0, 0, 0, 0, dir, &s, &r)) { AllowSetForegroundWindow(r.dwProcessId); CloseHandle(r.hThread); CloseHandle(r.hProcess); } }
+
 /* ---------- window ---------- */
 static HWND add(const WCHAR *cls, const WCHAR *s, DWORD how, int x, int y, int w, int h, int id) { HWND c = CreateWindowExW(!lstrcmpW(cls, L"EDIT") ? WS_EX_CLIENTEDGE : 0, cls, s, WS_CHILD | WS_VISIBLE | how, S(x), S(y), S(w), S(h), wnd, (HMENU)(INT_PTR)id, me, 0); SendMessageW(c, WM_SETFONT, (WPARAM)normal, 0); ctl[id] = c; return c; }
 static void clear(void) { int i; for (i = 0; i < 200; i++) if (ctl[i]) { DestroyWindow(ctl[i]); ctl[i] = 0; } }
@@ -161,7 +163,7 @@ static void browse(void)
 }
 static void go(void)
 {
-    int ok; if (done) { if (!removing && on(I_RUN)) { STARTUPINFOW s; PROCESS_INFORMATION r; WCHAR c[PATHS + 4], e[PATHS]; memset(&s, 0, sizeof s); s.cb = sizeof s; join(e, dir, L"Klyntiq.exe"); _snwprintf(c, PATHS + 4, L"\"%s\"", e); if (CreateProcessW(e, c, 0, 0, 0, 0, 0, dir, &s, &r)) { CloseHandle(r.hThread); CloseHandle(r.hProcess); } } DestroyWindow(wnd); return; }
+    int ok; if (done) { if (!removing && on(I_RUN)) start_app(); DestroyWindow(wnd); return; }
     if (!removing) GetWindowTextW(ctl[I_DIR], dir, PATHS); EnableWindow(ctl[I_GO], 0); SetCursor(LoadCursorW(0, IDC_WAIT)); ok = removing ? uninstall(on(I_DATA)) : install(on(I_START), on(I_DESK), on(I_MENU)); SetCursor(LoadCursorW(0, IDC_ARROW));
     if (ok) { done = 1; page(); } else { EnableWindow(ctl[I_GO], 1); SetFocus(ctl[I_GO]); }
 }
@@ -178,15 +180,16 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE x, WCHAR *line, int show)
 {
-    WCHAR *a = GetCommandLineW(), *s; MSG m; WNDCLASSW c; RECT r, area; DWORD n; int start = 1, desk = 0, menu = 0, all = 0, given = 0, bad = 0, w, h; HDC dc = GetDC(0);
+    WCHAR *a = GetCommandLineW(), *s; MSG m; WNDCLASSW c; RECT r, area; DWORD n; int start = 1, desk = 0, menu = 0, all = 0, update = 0, given = 0, bad = 0, w, h; HDC dc = GetDC(0);
     me = GetModuleHandleW(0); dpi = GetDeviceCaps(dc, LOGPIXELSX); ReleaseDC(0, dc); load_parts(); GetModuleFileNameW(0, self, PATHS); if (!part(1, &n)) removing = 1;
     if (*a == '"') { a++; while (*a && *a != '"') a++; if (*a) a++; } else while (*a > ' ') a++;
     while (*a) {        /* the words after the program name */
         WCHAR q[PATHS]; int k = 0, in = 0; while (*a == ' ') a++; if (!*a) break; while (*a && (in || *a != ' ')) { if (*a == '"') in = !in; else if (k < PATHS - 1) q[k++] = *a; a++; } q[k] = 0;
-        if (given == 1) { lstrcpyW(dir, q); given = 2; } else if (!lstrcmpiW(q, L"/quiet")) quiet = 1; else if (!lstrcmpiW(q, L"/dir")) given = 1; else if (!lstrcmpiW(q, L"/desktop")) desk = 1; else if (!lstrcmpiW(q, L"/menu")) menu = 1; else if (!lstrcmpiW(q, L"/all")) all = 1;
+        if (given == 1) { lstrcpyW(dir, q); given = 2; } else if (!lstrcmpiW(q, L"/quiet")) quiet = 1; else if (!lstrcmpiW(q, L"/update")) update = 1; else if (!lstrcmpiW(q, L"/dir")) given = 1; else if (!lstrcmpiW(q, L"/desktop")) desk = 1; else if (!lstrcmpiW(q, L"/menu")) menu = 1; else if (!lstrcmpiW(q, L"/all")) all = 1;
     }
     if (removing) { lstrcpyW(dir, self); if ((s = wcsrchr(dir, '\\'))) *s = 0; }
     else if (given != 2) { n = sizeof dir; if (regGet(HKCU, UNKEY, L"InstallLocation", 2, 0, dir, &n) || !*dir) { WCHAR p[MAX_PATH] = L""; folderPath(0, 0x1C, 0, 0, p); join(dir, p, L"Programs\\" APP); } }
+    if (update && !removing) { bad = !install(0, 0, 0); start_app(); return bad; }      /* started by the Update button */
     if (quiet) { bad = !(removing ? uninstall(all) : install(start, desk, menu)); if (removing && !bad) leave_no_trace(); return bad; }
     normal = CreateFontW(-S(13), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI"); big = CreateFontW(-S(24), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
     memset(&c, 0, sizeof c); c.lpfnWndProc = proc; c.hInstance = me; c.lpszClassName = L"KlyntiqSetup"; c.hCursor = LoadCursorW(0, IDC_ARROW); c.hbrBackground = GetStockObject(WHITE_BRUSH); c.hIcon = LoadIconW(me, (WCHAR *)1); RegisterClassW(&c);

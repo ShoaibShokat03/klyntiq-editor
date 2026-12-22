@@ -37,6 +37,8 @@ static int focusAt = AT_TEXT, focusField = -1; static Field fields[N_FIELDS];
 static int sideOn = 1, sideW = 260, view = V_FILES, panelOn, panelH = 220, mapOn = 1, tabX, sideTop, treeAt = -1, treeEdit, treeEditRow;
 static int newDepth, newIsDir, rowMoving, dropRow = -2, fileBusy; static WCHAR nameErr[200];
 static int autoSave, sugAuto = 1, askDelete = 1, liveOn = 1, portWanted = 5500, srvPort, setOn, setAt, setKeys, setSection, setTop, welTop, pvOn, pvDev, pvW, newOn, portOpen, fbOn;
+enum { UP_NONE, UP_CHECKING, UP_READY, UP_LOADING, UP_STARTING };
+static int upState, upShare, upHour, upAuto = 1; static WCHAR upWhat[200] = L"You have Klyntiq " VERSION L".", upButton[20] = L"Check", upWas[20];      /* updates; upWas: the newest version GitHub had */
 static RECT portR, pvArea; static int pvHidden; static int server_on(void), srvLive(void), srv_php(void), server_port(void); static const WCHAR *srv_top(void);
 static int findOn, replOn, optCase, optWord, sideCase, sideWord, sideRepl;
 static int quickOn, nPicks, pickAt, pickTop; static Pick picks[512];
@@ -187,7 +189,8 @@ static const WCHAR *doc_name(Doc *d) { static WCHAR s[4][40]; static int k; if (
 
 static void draw_title(void)
 {
-    int h = S(30), x = S(34), i, bw = S(46), more = 0, wide = W >= S(800), fw = wide ? width(F_UI, L"Feedback", -1) + S(36) : S(30), end = W - 3 * bw - fw - S(8); WCHAR t[300]; COLORREF ink2 = active ? C_TEXT : C_DIM;
+    int h = S(30), x = S(34), i, bw = S(46), more = 0, wide = W >= S(800), fw = wide ? width(F_UI, L"Feedback", -1) + S(36) : S(30), end = W - 3 * bw - fw - S(8), fx = end, uw = 0; WCHAR t[300], u[20]; COLORREF ink2 = active ? C_TEXT : C_DIM;
+    if (upState >= UP_READY) { if (upState == UP_LOADING) _snwprintf(u, 20, L"%d%%", upShare); else lstrcpyW(u, upState == UP_READY ? L"Update" : L"Wait..."); uw = wide ? width(F_UI, L"Update", -1) + S(36) : S(30); end -= uw + S(6); }
     box(0, 0, W, h, active ? C_TITLE : RGB(50,50,51));
     logo(S(10), (h - S(16)) / 2, S(16));
     for (i = 0; i < 8; i++) {
@@ -201,8 +204,12 @@ static void draw_title(void)
     if (*root) { int n = lstrlenW(t) - 7; memmove(t + n + 3, t + n, 16); t[n] = ' '; t[n + 1] = '-'; t[n + 2] = ' '; }
     if (setOn) lstrcpyW(t, L"Settings - Klyntiq");
     { int w = width(F_UI, t, -1), c = (W - w) / 2; if (c < x + S(12)) c = x + S(12); if (end - c > S(60)) text(F_UI, ink2, c, 0, end - c - S(8), h, t, -1, DT_END_ELLIPSIS); }
-    i = zone(end, S(3), fw, h - S(6), Z_CMD, C_FEEDBACK); tip(L"Send feedback about Klyntiq");
-    if (wide || i || fbOn) soft(end, S(3), fw, h - S(6), S(5), fbOn ? C_FOCUS : i ? RGB(84,84,88) : RGB(74,74,78), 255);
+    if (uw) {
+        i = zone(end, S(3), uw, h - S(6), Z_CMD, C_UPDATE); tip(upWhat); soft(end, S(3), uw, h - S(6), S(5), i && upState == UP_READY ? RGB(20,140,225) : C_STATUS, 255);
+        if (wide) { glyph(F_ICON, C_WHITE, end + S(5), S(3), S(20), h - S(6), 0xE896); text(F_UI, C_WHITE, end + S(28), 0, uw - S(28), h, u, -1, DT_NOCLIP); } else if (upState == UP_LOADING) text(F_SMALL, C_WHITE, end, 0, uw, h, u, -1, DT_CENTER); else glyph(F_ICON, C_WHITE, end, S(3), uw, h - S(6), 0xE896);
+    }
+    end = fx; i = zone(end, S(3), fw, h - S(6), Z_CMD, C_FEEDBACK); tip(L"Send feedback about Klyntiq");
+    if (wide || i || fbOn) soft(end, S(3), fw, h - S(6), S(5), fbOn || i ? RGB(88,88,92) : RGB(74,74,78), 255);
     shape(icon_path(G_CHAT), fbOn || i ? C_WHITE : ink2, end + S(wide ? 8 : 7), S(7), S(16)); if (wide) text(F_UI, fbOn || i ? C_WHITE : ink2, end + S(28), 0, fw - S(28), h, L"Feedback", -1, 0);
     for (i = 0; i < 3; i++) {
         int bx = W - (3 - i) * bw, on = zone(bx, 0, bw, h, Z_MIN + i, 0);

@@ -25,8 +25,8 @@ static ReplaceFile_t pReplaceFile; static HWND wnd;
 enum { C_NONE, C_NEW, C_OPEN, C_OPENDIR, C_CLOSEDIR, C_SAVE, C_SAVEAS, C_SAVEALL, C_CLOSETAB, C_CLOSEALL, C_REOPEN, C_EXIT, C_UNDO, C_REDO, C_CUT, C_COPY, C_PASTE, C_FIND, C_REPLACE, C_FINDFILES, C_REPLFILES,
     C_COMMENT, C_FORMAT, C_ALL, C_ADDNEXT, C_ADDALL, C_ADDUP, C_ADDDOWN, C_COPYUP, C_COPYDOWN, C_MOVEUP, C_MOVEDOWN, C_DELLINE, C_PICKLINE, C_BRACKET, C_INDENT, C_OUTDENT, C_BELOW, C_ABOVE, C_UPPER, C_LOWER, C_TRIM,
     C_PALETTE, C_VIEWFILES, C_VIEWSEARCH, C_SIDEBAR, C_PANEL, C_TERMINAL, C_MINIMAP, C_BIGGER, C_SMALLER, C_NORMAL, C_QUICK, C_GOTO, C_NEXTTAB, C_PREVTAB, C_NEXT, C_PREV, C_RUN, C_STOP, C_NEWTERM, C_LANG, C_KEYS, C_ABOUT, C_UNINSTALL,
-    C_NEWHERE, C_NEWDIR, C_REFRESH, C_COLLAPSE, C_RENAME, C_DELETE, C_REVEAL, C_COPYPATH, C_SETTINGS, C_MORE, C_CLOSEOTHERS, C_TERMHERE, C_SUGGEST, C_AUTOSAVE, C_DUPLICATE, C_COPYREL, C_SERVE, C_STOPSERVE, C_PORTS, C_PREVIEW, C_NEWPROJ, C_FEEDBACK };
-#define VERSION L"1.0"
+    C_NEWHERE, C_NEWDIR, C_REFRESH, C_COLLAPSE, C_RENAME, C_DELETE, C_REVEAL, C_COPYPATH, C_SETTINGS, C_MORE, C_CLOSEOTHERS, C_TERMHERE, C_SUGGEST, C_AUTOSAVE, C_DUPLICATE, C_COPYREL, C_SERVE, C_STOPSERVE, C_PORTS, C_PREVIEW, C_NEWPROJ, C_FEEDBACK, C_UPDATE };
+#include "version.h"
 
 #include "buffer.c"
 #include "lang.c"
@@ -55,7 +55,7 @@ static const Command commands[] = {
     { C_RUN, L"Run This File", L"F5", VK_F5, 0, 1 }, { C_STOP, L"Stop", L"Shift+F5", VK_F5, SHIFT }, { C_NEWTERM, L"New Terminal", L"Ctrl+Shift+`", VK_OEM_3, CTRL | SHIFT }, { C_LANG, L"Change Language...", L"Ctrl+K M", 'M', AFTERK, 1 },
     { C_SERVE, L"Open with HTTP Server", L"Ctrl+F5", VK_F5, CTRL }, { C_STOPSERVE, L"Stop HTTP Server", L"", 0, 0 }, { C_PORTS, L"Change Server Port...", L"", 0, 0 }, { C_PREVIEW, L"Live Preview to the Side", L"Ctrl+Shift+V", 'V', CTRL | SHIFT },
     { C_REVEAL, L"Show in Windows Explorer", L"", 0, 0 }, { C_COPYPATH, L"Copy Path", L"Shift+Alt+C", 'C', SHIFT | ALT }, { C_COPYREL, L"Copy Relative Path", L"", 0, 0 }, { C_RENAME, L"Rename...", L"F2", 0, 0 }, { C_DUPLICATE, L"Duplicate", L"", 0, 0 }, { C_DELETE, L"Delete", L"Del", 0, 0 }, { C_TERMHERE, L"Open in Terminal", L"", 0, 0 }, { C_NEWHERE, L"New File in Project...", L"", 0, 0 }, { C_NEWDIR, L"New Folder in Project...", L"", 0, 0 }, { C_REFRESH, L"Refresh Explorer", L"", 0, 0 }, { C_COLLAPSE, L"Collapse Folders in Explorer", L"", 0, 0 },
-    { C_SETTINGS, L"Settings", L"Ctrl+,", VK_OEM_COMMA, CTRL }, { C_KEYS, L"Keyboard Shortcuts", L"Ctrl+K Ctrl+S", 'S', CTRL | AFTERK }, { C_FEEDBACK, L"Send Feedback...", L"", 0, 0 }, { C_ABOUT, L"About Klyntiq", L"", 0, 0 }, { C_UNINSTALL, L"Uninstall Klyntiq...", L"", 0, 0 },
+    { C_SETTINGS, L"Settings", L"Ctrl+,", VK_OEM_COMMA, CTRL }, { C_KEYS, L"Keyboard Shortcuts", L"Ctrl+K Ctrl+S", 'S', CTRL | AFTERK }, { C_FEEDBACK, L"Send Feedback...", L"", 0, 0 }, { C_UPDATE, L"Check for Updates...", L"", 0, 0 }, { C_ABOUT, L"About Klyntiq", L"", 0, 0 }, { C_UNINSTALL, L"Uninstall Klyntiq...", L"", 0, 0 },
     /* second keys for the same thing, not shown in lists */
     { C_REDO, 0, 0, 'Z', CTRL | SHIFT, 1 }, { C_PALETTE, 0, 0, VK_F1, 0 }, { C_CLOSETAB, 0, 0, VK_F4, CTRL, 1 }, { C_NEXTTAB, 0, 0, VK_NEXT, CTRL, 1 }, { C_PREVTAB, 0, 0, VK_PRIOR, CTRL, 1 }, { C_BIGGER, 0, 0, VK_ADD, CTRL }, { C_SMALLER, 0, 0, VK_SUBTRACT, CTRL }, { C_NORMAL, 0, 0, VK_NUMPAD0, CTRL },
     { C_COPY, 0, 0, VK_INSERT, CTRL, 1 }, { C_PASTE, 0, 0, VK_INSERT, SHIFT, 1 }, { C_CUT, 0, 0, VK_DELETE, SHIFT, 1 }, { C_COMMENT, 0, 0, 'C', CTRL | AFTERK, 1 }, { C_COMMENT, 0, 0, 'U', CTRL | AFTERK, 1 }, { 0 } };
@@ -65,9 +65,9 @@ static const int menus[8][24] = {
     { C_UNDO, C_REDO, 0, C_CUT, C_COPY, C_PASTE, 0, C_FIND, C_REPLACE, 0, C_FINDFILES, C_REPLFILES, 0, C_COMMENT, C_FORMAT, C_TRIM, -1 },
     { C_ALL, C_PICKLINE, 0, C_COPYUP, C_COPYDOWN, C_MOVEUP, C_MOVEDOWN, C_DELLINE, 0, C_ADDUP, C_ADDDOWN, C_ADDNEXT, C_ADDALL, -1 },
     { C_PALETTE, 0, C_VIEWFILES, C_VIEWSEARCH, C_TERMINAL, 0, C_SIDEBAR, C_PANEL, C_MINIMAP, C_PREVIEW, 0, C_BIGGER, C_SMALLER, C_NORMAL, 0, C_LANG, -1 },
-    { C_QUICK, C_GOTO, C_BRACKET, 0, C_NEXTTAB, C_PREVTAB, 0, C_NEXT, C_PREV, -1 }, { C_RUN, C_STOP, 0, C_SERVE, C_STOPSERVE, C_PORTS, -1 }, { C_NEWTERM, C_TERMINAL, C_STOP, -1 }, { C_KEYS, C_PALETTE, 0, C_FEEDBACK, 0, C_ABOUT, C_UNINSTALL, -1 } };
+    { C_QUICK, C_GOTO, C_BRACKET, 0, C_NEXTTAB, C_PREVTAB, 0, C_NEXT, C_PREV, -1 }, { C_RUN, C_STOP, 0, C_SERVE, C_STOPSERVE, C_PORTS, -1 }, { C_NEWTERM, C_TERMINAL, C_STOP, -1 }, { C_KEYS, C_PALETTE, 0, C_FEEDBACK, C_UPDATE, 0, C_ABOUT, C_UNINSTALL, -1 } };
 
-enum { T_BLINK = 1, T_GLIDE, T_IDLE, T_TREE, T_TIP, T_SEARCH, T_DRAG, T_URL, T_PV };
+enum { T_BLINK = 1, T_GLIDE, T_IDLE, T_TREE, T_TIP, T_SEARCH, T_DRAG, T_URL, T_PV, T_UPDATE };
 enum { DR_NONE, DR_TEXT, DR_SPLIT, DR_PANEL, DR_VBAR, DR_HBAR, DR_MAP, DR_FIELD, DR_TERM, DR_TAB, DR_SBAR, DR_TBAR, DR_ROW, DR_PV };
 static int drag, dragUnit, dragGrab, afterK, testing, menuNext, treeWaiting; static Pos dragA, dragB;
 static Doc *preview; static WCHAR closedPaths[10][PATHS]; static int nClosed;
@@ -77,7 +77,7 @@ static WCHAR high;
 static void run_command(int c);
 static void suggest(int force);
 static void saved_file(const WCHAR *p);
-static void fb_open(void), fb_close(void); enum { WM_FEEDBACK = WM_APP + 22 };
+static void fb_open(void), fb_close(void); enum { WM_FEEDBACK = WM_APP + 22, WM_UPDATE }; static void up_go(void), save_session(void);
 static void run_command(int c), port_note(int port, WCHAR *out, int *busy), change_port(int port), menu_icon(HMENU m, int code), menu_look(HMENU m, int code, int kind), open_quick(int how, const WCHAR *start); static int show_menu(HMENU m, int x, int y);
 static int mods_now(void);
 static void make_dirs(const WCHAR *dir);
@@ -674,13 +674,13 @@ static void run_file(void)
     else if (!lstrcmpW(langs[l].name, L"C")) { join(tcc, exeDir, L"tcc\\tcc.exe"); if (is_file(tcc)) _snwprintf(q, 3 * PATHS, L"\"%s\" -run \"%s\"", tcc, p); else _snwprintf(q, 3 * PATHS, L"gcc -o \"%s.exe\" \"%s\" && \"%s.exe\"", base, p, base); }
     else if (!lstrcmpW(langs[l].name, L"C++")) _snwprintf(q, 3 * PATHS, L"g++ -o \"%s.exe\" \"%s\" && \"%s.exe\"", base, p, base);
     else if (!lstrcmpW(langs[l].name, L"Java")) _snwprintf(q, 3 * PATHS, L"java \"%s\"", p); else if (!lstrcmpW(langs[l].name, L"Go")) _snwprintf(q, 3 * PATHS, L"go run \"%s\"", p);
-    else if (!lstrcmpW(langs[l].name, L"Rust")) lstrcpyW(q, L"cargo run"); else if (!lstrcmpW(langs[l].name, L"Batch")) _snwprintf(q, 3 * PATHS, L"\"%s\"", p); else if (!lstrcmpW(langs[l].name, L"PowerShell")) _snwprintf(q, 3 * PATHS, L"powershell -NoProfile -ExecutionPolicy Bypass -File \"%s\"", p); else if (!lstrcmpW(langs[l].name, L"Dart")) _snwprintf(q, 3 * PATHS, L"dart run \"%s\"", p);
-    if (!*q) { say(L"%s files can't be run. Open a C#, JavaScript, TypeScript, PHP, Python, C or HTML file.", langs[l].name); return; }
+    else if (!lstrcmpW(langs[l].name, L"Rust")) lstrcpyW(q, L"cargo run"); else if (!lstrcmpW(langs[l].name, L"Batch")) _snwprintf(q, 3 * PATHS, L"\"%s\"", p); else if (!lstrcmpW(langs[l].name, L"PowerShell")) _snwprintf(q, 3 * PATHS, L"powershell -NoProfile -ExecutionPolicy Bypass -File \"%s\"", p); else if (!lstrcmpW(langs[l].name, L"Asaan")) { if (!find_asaan(tcc)) { say(L"Asaan was not found on this PC. Install Asaan to run .an files."); return; } _snwprintf(q, 3 * PATHS, L"\"%s\" run \"%s\"", tcc, p); } else if (!lstrcmpW(langs[l].name, L"Dart")) _snwprintf(q, 3 * PATHS, L"dart run \"%s\"", p);
+    if (!*q) { say(L"%s files can't be run. Open a C#, JavaScript, TypeScript, PHP, Python, C, Asaan or HTML file.", langs[l].name); return; }
     stop_run(); *note = 0; noteUntil = 0;
     _snwprintf(c, 4000, L"cmd.exe /s /k \"%s\"", q); c[3999] = 0; _snwprintf(title, 80, L"Run: %.60s", leaf(p)); open_terminal(c, dir, title, 1);
 }
 
-static const WCHAR about[] = L"Klyntiq\n\nA small, fast code editor written in C.\nIt sends nothing by itself. Only what you write in Send Feedback is sent, when you press Send.";
+static const WCHAR about[] = L"Klyntiq " VERSION L"\n\nA small, fast code editor written in C.\nYour files and text are never sent. Klyntiq only asks GitHub for a new version (you can turn this off in Settings), and sends what you write in Send Feedback when you press Send.";
 static void show_keys(void)
 {
     WCHAR *t = calloc(8000, 2); int i, n = 0; Doc *d; n += _snwprintf(t, 200, L"Klyntiq keyboard shortcuts\n\n");
@@ -747,7 +747,7 @@ static int show_menu(HMENU m, int x, int y)                 /* gives what was pi
 }
 static int command_icon(int c)
 {
-    static const int a[][2] = { { C_FEEDBACK, G_CHAT }, { C_NEWPROJ, G_PROJECT }, { C_NEW, 0xE7C3 }, { C_NEWHERE, 0xE7C3 }, { C_NEWDIR, 0xE8F4 }, { C_OPEN, 0xE8E5 }, { C_OPENDIR, 0xE8B7 }, { C_SAVE, G_SAVE }, { C_SAVEAS, G_SAVE }, { C_SAVEALL, G_SAVE }, { C_CLOSETAB, 0xE8BB }, { C_SETTINGS, 0xE713 }, { C_UNDO, G_UNDO }, { C_REDO, G_REDO }, { C_CUT, G_CUT }, { C_COPY, G_COPY }, { C_PASTE, G_PASTE },
+    static const int a[][2] = { { C_FEEDBACK, G_CHAT }, { C_UPDATE, 0xE896 }, { C_NEWPROJ, G_PROJECT }, { C_NEW, 0xE7C3 }, { C_NEWHERE, 0xE7C3 }, { C_NEWDIR, 0xE8F4 }, { C_OPEN, 0xE8E5 }, { C_OPENDIR, 0xE8B7 }, { C_SAVE, G_SAVE }, { C_SAVEAS, G_SAVE }, { C_SAVEALL, G_SAVE }, { C_CLOSETAB, 0xE8BB }, { C_SETTINGS, 0xE713 }, { C_UNDO, G_UNDO }, { C_REDO, G_REDO }, { C_CUT, G_CUT }, { C_COPY, G_COPY }, { C_PASTE, G_PASTE },
         { C_FIND, 0xE721 }, { C_FINDFILES, 0xE721 }, { C_REPLACE, 0xE8AB }, { C_REPLFILES, 0xE8AB }, { C_FORMAT, G_LINES }, { C_COMMENT, G_NOTE }, { C_PALETTE, G_LINES }, { C_VIEWFILES, 0xE8A5 }, { C_VIEWSEARCH, 0xE721 }, { C_TERMINAL, 0xE756 }, { C_NEWTERM, 0xE710 }, { C_TERMHERE, 0xE756 }, { C_QUICK, 0xE721 }, { C_BIGGER, 0xE710 }, { C_SMALLER, 0xE738 },
         { C_RUN, 0xE768 }, { C_STOP, G_STOP }, { C_SERVE, 0xE774 }, { C_STOPSERVE, G_STOP }, { C_PREVIEW, G_SIDE }, { C_DUPLICATE, G_COPY }, { C_RENAME, 0xE70F }, { C_DELETE, G_BIN }, { C_REVEAL, 0xE8B7 }, { C_REFRESH, 0xE72C }, { C_KEYS, 0xE765 }, { C_ABOUT, 0xE946 }, { C_UNINSTALL, G_BIN }, { C_NEXT, 0xE74B }, { C_PREV, 0xE74A }, { C_MOVEUP, 0xE74A }, { C_MOVEDOWN, 0xE74B }, { 0, 0 } };
     int i; for (i = 0; a[i][0]; i++) if (a[i][0] == c) return a[i][1]; return 0;
@@ -875,6 +875,7 @@ static void run_command(int c)
     case C_STOP: stop_run(); break;
     case C_KEYS: show_keys(); break;
     case C_FEEDBACK: if (fbOn) fb_close(); else fb_open(); break;
+    case C_UPDATE: up_go(); break;
     case C_ABOUT: MessageBoxW(wnd, about, L"About Klyntiq", MB_ICONINFORMATION); break;
     case C_UNINSTALL: join(p, exeDir, L"Uninstall.exe"); if (is_file(p)) { shell_open(0, p, 0); break; } join(p, exeDir, L"uninstall.bat"); if (!is_file(p)) say(L"uninstall.bat was not found next to Klyntiq.exe."); else if (MessageBoxW(wnd, L"Remove Klyntiq and its shortcuts?\n\nYour projects, settings and unsaved text stay where they are.", L"Uninstall Klyntiq", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES) { shell_open(0, p, 0); PostMessageW(wnd, WM_CLOSE, 0, 0); } break;
     case C_NEWHERE: edit_name(1); break;
@@ -894,7 +895,9 @@ static void run_command(int c)
 static Doc *open_file(const WCHAR *path, int look);
 #include "templates.c"
 #include "settings.c"
+#include "net.c"
 #include "feedback.c"
+#include "update.c"
 
 /* ---------- keys ---------- */
 static void field_changed(int i)
@@ -1151,6 +1154,7 @@ static void save_session(void)
     w.length = sizeof w; GetWindowPlacement(wnd, &w); s = grow(s, 600, &cap, 2); s[n++] = 0xFEFF;
     n += _snwprintf(s + n, 500, L"W %d %d %d %d %d %d %d %d %d %d\n", w.rcNormalPosition.left, w.rcNormalPosition.top, w.rcNormalPosition.right, w.rcNormalPosition.bottom, w.showCmd == SW_SHOWMAXIMIZED || (w.flags & WPF_RESTORETOMAXIMIZED && w.showCmd == SW_SHOWMINIMIZED), sideOn, MulDiv(sideW, 96, dpi), MulDiv(panelH, 96, dpi), mapOn, codeSize);
     n += _snwprintf(s + n, 90, L"S %d %d %d %d %d %d %d %d\n", autoSave, sugAuto, askDelete, liveOn, portWanted, newTab, pvDev, pvW);
+    n += _snwprintf(s + n, 60, L"U %d %d %s\n", upAuto, upHour, upWas);
     for (i = nRecent - 1; i >= 0; i--) { s = grow(s, n + PATHS + 10, &cap, 2); n += _snwprintf(s + n, PATHS + 9, L"C %s\n", recent[i]); }
     s = grow(s, n + PATHS + 10, &cap, 2); n += _snwprintf(s + n, PATHS + 9, L"R %s\n", root); if (*newHome) { s = grow(s, n + PATHS + 10, &cap, 2); n += _snwprintf(s + n, PATHS + 9, L"N %s\n", newHome); }
     for (i = 0; i < nDocs; i++) {
@@ -1174,6 +1178,7 @@ static void load_session(RECT *r, int *max, WCHAR *folder)
         WCHAR *a = s + 2; for (e = s; *e && *e != '\n'; e++) ; if (*e) *e++ = 0; if (!*s || !s[1]) continue;
         if (*s == 'W') { r->left = snum(&a); r->top = snum(&a); r->right = snum(&a); r->bottom = snum(&a); *max = snum(&a); sideOn = snum(&a); sideW = S(snum(&a)); panelH = S(snum(&a)); mapOn = snum(&a); codeSize = within(snum(&a), 8, 40); }
         else if (*s == 'S') { autoSave = snum(&a); sugAuto = snum(&a); askDelete = snum(&a); liveOn = snum(&a); portWanted = within(snum(&a), 1024, 65000); newTab = within(snum(&a), 1, 8); pvDev = within(snum(&a), 0, 2); pvW = within(snum(&a), 0, 5000); }
+        else if (*s == 'U') { upAuto = snum(&a); upHour = snum(&a); if (*a == ' ') a++; lstrcpynW(upWas, a, 20); }
         else if (*s == 'C') add_recent(a); else if (*s == 'R') lstrcpynW(folder, a, PATHS - 300); else if (*s == 'N') lstrcpynW(newHome, a, PATHS - 300);
         else if (*s == 'T') {
             int act = num(&a), back1 = num(&a), lang = num(&a), en = num(&a), eol = num(&a), unt = num(&a), l = num(&a), c = num(&a), top = num(&a); unsigned hi1 = num(&a), lo1 = num(&a); int tab = num(&a), sp = num(&a); Doc *d = 0; if (*a == ' ') a++;
@@ -1181,7 +1186,8 @@ static void load_session(RECT *r, int *max, WCHAR *folder)
                 backup_name(back1, p); if ((b = read_file(p, &n, 0))) { WCHAR *w = decode(b, n, &enc, &len); free(b); d = doc_from(w, len); d->path = *a ? dup(a) : 0; d->savedAt = -1; if (!d->path && !len) d->savedAt = 0; d->backupId = back1; d->stamp.dwHighDateTime = hi1; d->stamp.dwLowDateTime = lo1; d->enc = within(en, 0, 4); if (eol == LF || eol == CRLF) d->eol = eol; if (back1 >= nextBackup) nextBackup = back1 + 1; }
             }
             if (!d && *a) d = load(a, 1); if (!d) continue;
-            d->lang = within(lang, 0, N_LANGS - 1); d->untitled = unt; if (tab > 0 && tab < 17) { d->tab = tab; d->spaces = sp; } one_cur(d, pos(l, c), pos(l, c)); d->sy = d->ty = -1 - top; add_doc(d, -1); if (act) on = d;
+            d->lang = within(lang, 0, N_LANGS - 1); if (!d->lang && lang_of(d->path) == N_LANGS - 1) d->lang = N_LANGS - 1;      /* .an files were plain text in 1.0 */
+            d->untitled = unt; if (tab > 0 && tab < 17) { d->tab = tab; d->spaces = sp; } one_cur(d, pos(l, c), pos(l, c)); d->sy = d->ty = -1 - top; add_doc(d, -1); if (act) on = d;
         }
     }
     free(t); D = on ? on : nDocs ? docs[0] : 0;
@@ -1233,6 +1239,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
         case T_GLIDE: if (!D) { KillTimer(h, w); break; } { double dx = D->tx - D->sx, dy = D->ty - D->sy; if (dx * dx + dy * dy < 1) { D->sx = D->tx; D->sy = D->ty; KillTimer(h, T_GLIDE); } else { D->sx += dx * 0.35; D->sy += dy * 0.35; } redraw(); UpdateWindow(h); } break;
         case T_IDLE: KillTimer(h, T_IDLE); auto_save(); save_session(); break;
         case T_URL: KillTimer(h, T_URL); if (pvOn) pv_go(openUrl); if (timerQuiet) break; if (!testing) shell_open(0, openUrl, 0); say(L"Serving %.200s", openUrl); break;
+        case T_UPDATE: up_timer(); break;
         case T_PV: KillTimer(h, T_PV); pv_update(); break;
         case T_TREE: KillTimer(h, T_TREE); refreshed(); if (listener && !under(dataDir, root)) { InterlockedIncrement(&liveGen); if (pvOn && GetTickCount() - pvSaved > 2000) pv_reload(); } if (active) check_disk(); break;
         case T_TIP: KillTimer(h, T_TIP); if (hot.tip && !drag) { tipOn = 1; redraw(); } break;
@@ -1246,6 +1253,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
         if (z->id != hot.id || z->arg != hot.arg || memcmp(&z->r, &hot.r, sizeof(RECT))) { hot = *z; tipOn = 0; if (hot.tip) SetTimer(h, T_TIP, 600, 0); redraw(); } return 0; }
     case WM_MOUSELEAVE: case WM_NCMOUSEMOVE: if (hot.id || tipOn || mouse.x != -1) { memset(&hot, 0, sizeof hot); mouse.x = mouse.y = -1; tipOn = 0; redraw(); } break;
     case WM_SETCURSOR: if (LOWORD(l) == HTCLIENT) { static const int shapes[] = { 32512, 32513, 32649, 32644, 32645 }; Zone *z; GetCursorPos(&pt); ScreenToClient(h, &pt); z = zone_at(pt.x, pt.y); SetCursor(LoadCursorW(0, (WCHAR *)(INT_PTR)shapes[drag == DR_SPLIT || drag == DR_PV ? 3 : drag == DR_PANEL ? 4 : drag == DR_TEXT || drag == DR_TERM || drag == DR_FIELD ? 1 : drag ? 0 : z ? pointer_for(z->id, z->arg) : 0])); return 1; } break;
+    case WM_UPDATE: if (!w) up_checked((Release *)l); else if (w == 1) redraw(); else up_loaded((const WCHAR *)l); return 0;
     case WM_FEEDBACK: if (!w) fb_done((const WCHAR *)l); else if (w == 1) fb_close(); else if (fbOn) fb_layout(); return 0;
     case WM_CTLCOLOREDIT: case WM_CTLCOLORSTATIC: SetTextColor((HDC)w, C_TEXT); SetBkColor((HDC)w, C_INPUT); return (LRESULT)fbBrush;
     case WM_SETFOCUS: if (fbOn && fbState != FB_SENT) SetFocus(fbEdit[0]); return 0;
@@ -1288,7 +1296,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
     if (testing) {
         if (m == WM_APP + 8) return key_down((int)w, (int)l);
         if (m == WM_APP + 9) { run_command((int)w); return 1; }
-        if (m == WM_APP + 10) switch (w) { case 0: return D ? D->cur[0].p.l : -1; case 1: return D ? D->cur[0].p.c : -1; case 2: return D ? D->nL : -1; case 3: return nDocs; case 4: return D ? D->nCur : 0; case 5: return D ? dirty(D) : 0; case 6: return nHits; case 7: return searching; case 8: return nFound; case 9: return nRows; case 10: return focusAt; case 11: return D ? D->lang : -1; case 12: return nPicks; case 13: return nTerms; case 14: return (int)(D ? D->sy / lh : 0); case 15: return autoSave; case 16: return treeEdit; case 17: return treeAt; case 18: return setOn; case 19: return D ? D->gone : 0; case 20: return sideTop; case 21: return listener ? srvPort : 0; case 22: return phpTerm ? phpPort : 0; case 23: return setSection; case 25: return pvReady; case 27: return newAt; case 28: return newOn; case 29: return fbOn; case 30: return fbState; case 26: return MAKELONG(pvArea.right - pvArea.left, pvArea.bottom - pvArea.top); case 24: return pointer_for((int)l & 0xFF, (int)l >> 8); }
+        if (m == WM_APP + 10) switch (w) { case 0: return D ? D->cur[0].p.l : -1; case 1: return D ? D->cur[0].p.c : -1; case 2: return D ? D->nL : -1; case 3: return nDocs; case 4: return D ? D->nCur : 0; case 5: return D ? dirty(D) : 0; case 6: return nHits; case 7: return searching; case 8: return nFound; case 9: return nRows; case 10: return focusAt; case 11: return D ? D->lang : -1; case 12: return nPicks; case 13: return nTerms; case 14: return (int)(D ? D->sy / lh : 0); case 15: return autoSave; case 16: return treeEdit; case 17: return treeAt; case 18: return setOn; case 19: return D ? D->gone : 0; case 20: return sideTop; case 21: return listener ? srvPort : 0; case 22: return phpTerm ? phpPort : 0; case 23: return setSection; case 25: return pvReady; case 27: return newAt; case 28: return newOn; case 29: return fbOn; case 30: return fbState; case 31: return upState; case 32: return upShare; case 26: return MAKELONG(pvArea.right - pvArea.left, pvArea.bottom - pvArea.top); case 24: return pointer_for((int)l & 0xFF, (int)l >> 8); }
         if (m == WM_APP + 11) for (i = nZones - 1; i >= 0; i--) if (zones[i].id == (int)w && zones[i].arg == (int)l) return MAKELONG((zones[i].r.left + zones[i].r.right) / 2, (zones[i].r.top + zones[i].r.bottom) / 2);
     }
     return DefWindowProcW(h, m, w, l);
@@ -1318,7 +1326,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR args, int show)
     if (!max && !*folder && !nRecent && GetEnvironmentVariableW(L"USERPROFILE", arg, PATHS - 50)) { lstrcatW(arg, L"\\Documents\\KlyntiqProjects"); if (is_dir(arg) && !testing) lstrcpyW(folder, arg); }      /* first start: the project folder of the earlier version */
     if (*folder && is_dir(folder)) { int keep = sideOn; set_root(folder); sideOn = keep; }
     if (D) activate(D); if (*first) open_any(first); { void (WINAPI *acc)(HWND, BOOL) = from_dll(L"shell32.dll", "DragAcceptFiles"); if (acc) acc(wnd, 1); }
-    ShowWindow(wnd, max ? SW_SHOWMAXIMIZED : show == SW_SHOWMINIMIZED || show == SW_SHOWMINNOACTIVE ? show : SW_SHOWNORMAL); UpdateWindow(wnd); SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
+    ShowWindow(wnd, max ? SW_SHOWMAXIMIZED : show == SW_SHOWMINIMIZED || show == SW_SHOWMINNOACTIVE ? show : SW_SHOWNORMAL); UpdateWindow(wnd); SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1); SetTimer(wnd, T_UPDATE, testing ? 300 : 4000, 0);
     while (GetMessageW(&m, 0, 0, 0) > 0) {
         if (m.hwnd == wnd && (m.message == WM_KEYDOWN || m.message == WM_SYSKEYDOWN) && m.wParam != VK_PROCESSKEY && !(m.message == WM_SYSKEYDOWN && (m.wParam == VK_F4 || m.wParam == VK_SPACE)) && key_down((int)m.wParam, mods_now())) continue;
         if (m.hwnd == wnd && (m.message == WM_KEYDOWN || m.message == WM_SYSKEYDOWN)) { TranslateMessage(&m); if (m.message == WM_SYSKEYDOWN && (m.wParam == VK_F4 || m.wParam == VK_SPACE)) DispatchMessageW(&m); continue; }

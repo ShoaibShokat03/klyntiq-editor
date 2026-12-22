@@ -223,6 +223,11 @@ typedef struct { DWORD size; HWND owner; HINSTANCE inst; const WCHAR *filter; WC
     const WCHAR *dir, *caption; DWORD flags; WORD off, extOff; const WCHAR *defExt; LPARAM data; void *hook; const WCHAR *tmpl; void *r1; DWORD r2, flagsEx; } OFN;
 typedef struct { HWND owner; UINT what; const WCHAR *from, *to; WORD flags; BOOL aborted; void *maps; const WCHAR *title; } SHOP;
 
+static int find_asaan(WCHAR *p)                 /* on the PATH, or where its setup puts it */
+{
+    WCHAR *f; if (SearchPathW(0, L"asaan.exe", 0, PATHS, p, &f)) return 1; if (!GetEnvironmentVariableW(L"LOCALAPPDATA", p, PATHS - 50)) return 0;
+    lstrcatW(p, L"\\Programs\\Asaan\\asaan.exe"); return is_file(p);
+}
 static int shell_open(const WCHAR *verb, const WCHAR *file, const WCHAR *args)
 {
     INT_PTR (WINAPI *f)(HWND, const WCHAR *, const WCHAR *, const WCHAR *, const WCHAR *, int) = from_dll(L"shell32.dll", "ShellExecuteW");

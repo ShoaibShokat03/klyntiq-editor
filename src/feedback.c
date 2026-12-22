@@ -17,29 +17,15 @@ static char *fb_add(char *b, int *n, int *cap, const char *name, const WCHAR *w)
     b = grow(b, *n + 3 * k + 40, cap, 1); *n += sprintf(b + *n, "%s%s=", *n > 1 ? "&" : "", name);
     for (i = 0; u[i]; i++) { BYTE c = u[i]; if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) b[(*n)++] = c; else *n += sprintf(b + *n, "%%%02X", c); } b[*n] = 0; free(u); return b;
 }
-static int fb_post(const WCHAR *url, const WCHAR *head, char *body, int wait, char *got, int size)      /* the answer's status, 0: no answer, -1: this PC can't do it */
-{
-    const WCHAR *p = wcsstr(url, L"://"); WCHAR host[200]; int secure = !wcsncmp(url, L"https://", 8), port = secure ? 443 : 80, i = 0, n = strlen(body), len = 0; void *s = 0, *c = 0, *r = 0; DWORD k, status = -1, z = 4;
-    void *(WINAPI *Open)(const WCHAR *, DWORD, const WCHAR *, const WCHAR *, DWORD) = from_dll(L"winhttp.dll", "WinHttpOpen"), *(WINAPI *Connect)(void *, const WCHAR *, WORD, DWORD) = from_dll(L"winhttp.dll", "WinHttpConnect");
-    void *(WINAPI *Request)(void *, const WCHAR *, const WCHAR *, const WCHAR *, const WCHAR *, const WCHAR **, DWORD) = from_dll(L"winhttp.dll", "WinHttpOpenRequest"); BOOL (WINAPI *Times)(void *, int, int, int, int) = from_dll(L"winhttp.dll", "WinHttpSetTimeouts");
-    BOOL (WINAPI *Send)(void *, const WCHAR *, DWORD, void *, DWORD, DWORD, DWORD_PTR) = from_dll(L"winhttp.dll", "WinHttpSendRequest"), (WINAPI *Answer)(void *, void *) = from_dll(L"winhttp.dll", "WinHttpReceiveResponse");
-    BOOL (WINAPI *Read)(void *, void *, DWORD, DWORD *) = from_dll(L"winhttp.dll", "WinHttpReadData"), (WINAPI *Info)(void *, DWORD, const WCHAR *, void *, DWORD *, DWORD *) = from_dll(L"winhttp.dll", "WinHttpQueryHeaders"), (WINAPI *Close)(void *) = from_dll(L"winhttp.dll", "WinHttpCloseHandle");
-    *got = 0; if (!Open || !Connect || !Request || !Times || !Send || !Answer || !Read || !Info || !Close || !p) return -1;
-    for (p += 3; *p && *p != '/' && *p != ':' && i < 199; ) host[i++] = *p++; host[i] = 0; if (*p == ':') { port = _wtoi(p + 1); while (*p && *p != '/') p++; }
-    if ((s = Open(L"Klyntiq", 0, 0, 0, 0)) && Times(s, 10000, 10000, 15000, wait) && (c = Connect(s, host, port, 0)) && (r = Request(c, L"POST", p, 0, 0, 0, secure ? 0x00800000 : 0))) {
-        status = 0; if (Send(r, head, -1, body, n, n, 0) && Answer(r, 0)) { Info(r, 19 | 0x20000000, 0, &status, &z, 0); while (len < size - 1 && Read(r, got + len, size - 1 - len, &k) && k) len += k; got[len] = 0; }
-    }
-    if (r) Close(r); if (c) Close(c); if (s) Close(s); return status;
-}
 static void fb_alert(const char *topic, int type)      /* tells the ntfy app that there is new feedback, never what it says */
 {
     WCHAR url[400]; char body[40], got[8]; int i, n; lstrcpyW(url, L"https://ntfy.sh/"); if (testing && GetEnvironmentVariableW(L"KLYNTIQ_FEEDBACK", url, 300) && !GetEnvironmentVariableW(L"KLYNTIQ_NTFY", url, 300)) return;
     for (n = lstrlenW(url), i = 0; i < 64 && ((topic[i] | 32) >= 'a' && (topic[i] | 32) <= 'z' || topic[i] >= '0' && topic[i] <= '9' || topic[i] == '-' || topic[i] == '_'); i++) url[n++] = topic[i]; url[n] = 0;
-    if (i) { sprintf(body, "New feedback: %S", fbTypes[type]); fb_post(url, L"Title: Klyntiq", body, 15000, got, sizeof got); }
+    if (i) { sprintf(body, "New feedback: %S", fbTypes[type]); net(L"POST", url, L"Title: Klyntiq", body, 15000, got, sizeof got, 0, 0); }
 }
 static DWORD WINAPI fb_send(void *arg)          /* the first letter is the type, the request comes after it */
 {
-    char *body = arg, got[300], *ok; int type = *body - '0', status = fb_post(fb_url(), L"Content-Type: application/x-www-form-urlencoded; charset=utf-8", body + 1, 90000, got, sizeof got); const WCHAR *why = 0;
+    char *body = arg, got[300], *ok; int type = *body - '0', status = net(L"POST", fb_url(), L"Content-Type: application/x-www-form-urlencoded; charset=utf-8", body + 1, 90000, got, sizeof got, 0, 0); const WCHAR *why = 0;
     free(body); ok = strstr(got, "klyntiq:ok");
     if (status < 0) why = L"This PC can't send feedback."; else if (!status) why = L"Not sent. Check your internet and try again."; else if (strstr(got, "klyntiq:busy")) why = L"Many messages right now. Try again later."; else if (status != 200 || !ok) why = L"Not sent. Please try again later.";
     PostMessageW(wnd, WM_FEEDBACK, 0, (LPARAM)why); if (!why && ok[10] == ':') fb_alert(ok + 11, type); InterlockedDecrement(&fbBusy); return 0;
@@ -93,21 +79,35 @@ static void fb_click(int a)
     if (a < 3) { if (fbState == FB_WRITE) fbType = a; SetFocus(fbEdit[0]); redraw(); } else if (a == 3) fb_go(); else if (a == 4) fb_close(); else if (a == 5) { fbState = FB_WRITE; redraw(); UpdateWindow(wnd); fb_layout(); SetFocus(fbEdit[0]); } else SetFocus(fbEdit[a - 6]);
 }
 
-static void draw_feedback(void)
+static void fb_box(int i, int x, int y, int w, int h) { card(x, y, w, h, S(4), C_INPUT, GetFocus() == fbEdit[i] ? C_FOCUS : RGB(75,75,78)); zone(x, y, w, h, Z_FEED, 6 + i); fbR[i] = i ? rc(x + S(6), y + S(5), w - S(12), h - S(9)) : rc(x + S(8), y + S(6), w - S(10), h - S(12)); }
+static void draw_feedback(void)                 /* the same places, sizes and colours as the New project screen */
 {
-    static const int icons[] = { 0xE946, G_IDEA, 0xE712 }; int top = S(30), low = H - top < S(430), w = W - S(32), h = H - top - S(low ? 16 : 32), x, y, i, cx, fw, mh, on, over; HWND f = GetFocus(); WCHAR win[60], s[200];
-    if (w > S(560)) w = S(560); if (h > S(460)) h = S(460); x = (W - w) / 2; y = top + (H - top - h) / 2; cx = x + S(20); fw = w - S(40);
-    box(0, top, W, H - top, C_EDIT); zone(0, top, W, H - top, Z_DEAD, 9); card(x, y, w, h, S(8), C_SIDE, RGB(69,69,69)); icon_button(x + w - S(38), y + S(10), S(28), 0xE8BB, Z_FEED, 4, L"Close (Esc)", 0, F_TINY);
+    static const int icons[] = { 0xE946, G_IDEA, 0xE712 }; static const WCHAR *what[] = { L"Broken or wrong", L"Something to add", L"Anything else" };
+    int top = S(30), low = W < S(720), tight = low || H < S(520), pw = low ? W : W < S(900) ? S(290) : S(340), ph = low ? S(122) : H - top, lw = low ? W : W - pw, lb = low ? H - ph : H, pad = S(low ? 16 : 32), y = top + S(H < S(480) ? 58 : 92), wide = lw - 2 * pad, gap = S(10), ch = S(tight ? 34 : 62), i, x, cw1, over, px, py, fw, mh, busy = fbState == FB_SENDING; WCHAR win[60], s[200];
+    if (wide > S(960)) wide = S(960); cw1 = (wide - 2 * gap) / 3;
+    box(0, top, W, H - top, C_EDIT); zone(0, top, W, H - top, Z_DEAD, 9);
+    text(F_BIG, C_WHITE, pad, top + S(8), lw - 2 * pad - (low ? S(30) : 0), S(46), L"Send feedback", -1, DT_END_ELLIPSIS);
     if (fbState == FB_SENT) {
-        int m = y + h / 2 - S(80); soft((W - S(52)) / 2, m, S(52), S(52), S(26), RGB(115,201,145), 40); glyph(F_ICON, RGB(115,201,145), (W - S(52)) / 2, m, S(52), S(52), 0xE73E); text(F_HEAD, C_WHITE, x, m + S(66), w, S(28), L"Thank you", -1, DT_CENTER); text(F_UI, C_DIM, x, m + S(94), w, S(22), L"Your feedback was sent.", -1, DT_CENTER);
-        push_button(W / 2 - S(125), m + S(132), S(120), S(32), 0, L"Write another", zone(W / 2 - S(125), m + S(132), S(120), S(32), Z_FEED, 5), 2); push_button(W / 2 + S(5), m + S(132), S(120), S(32), 0, L"Close", zone(W / 2 + S(5), m + S(132), S(120), S(32), Z_FEED, 4), 0); PostMessageW(wnd, WM_FEEDBACK, 2, 0); return;
+        int m = top + (H - top) / 2 - S(80); soft((W - S(52)) / 2, m, S(52), S(52), S(26), RGB(115,201,145), 40); glyph(F_ICON, RGB(115,201,145), (W - S(52)) / 2, m, S(52), S(52), 0xE73E); text(F_HEAD, C_WHITE, 0, m + S(66), W, S(28), L"Thank you", -1, DT_CENTER); text(F_UI, C_DIM, 0, m + S(94), W, S(22), L"Your feedback was sent.", -1, DT_CENTER);
+        push_button(W / 2 - S(125), m + S(132), S(120), S(32), 0, L"Write another", zone(W / 2 - S(125), m + S(132), S(120), S(32), Z_FEED, 5), 2); push_button(W / 2 + S(5), m + S(132), S(120), S(32), 0, L"Close", zone(W / 2 + S(5), m + S(132), S(120), S(32), Z_FEED, 4), 0);
+        icon_button(W - S(42), top + S(12), S(30), 0xE8BB, Z_FEED, 4, L"Close (Esc)", 0, F_TINY); PostMessageW(wnd, WM_FEEDBACK, 2, 0); return;
     }
-    text(F_HEAD, C_WHITE, cx, y + S(12), fw - S(30), S(26), L"Send feedback", -1, 0); y += S(12); h -= S(12); if (!low) text(F_UI, C_DIM, cx, y + S(28), fw, S(20), L"Tell us what went wrong or what you would like to have.", -1, DT_END_ELLIPSIS); i = S(low ? 34 : 60); y += i; h -= i;
-    for (i = 0; i < 3; i++) { int bw = (fw - S(16)) / 3, bx = cx + i * (bw + S(8)), tw = width(F_UI, fbTypes[i], -1), at = bx + (bw - tw - S(24)) / 2; on = i == fbType; over = zone(bx, y, bw, S(30), Z_FEED, i); card(bx, y, bw, S(30), S(6), on ? RGB(30,48,66) : over ? RGB(50,50,54) : RGB(45,45,48), on ? C_FOCUS : over ? RGB(84,84,88) : RGB(62,62,65)); glyph(F_TINY, on ? RGB(86,170,255) : C_DIM, at, y, S(16), S(30), icons[i]); text(F_UI, on ? C_WHITE : C_TEXT, at + S(24), y, tw + 2, S(30), fbTypes[i], -1, 0); }
-    y += S(40); h -= S(40); mh = h - S(low ? 128 : 134);
-    card(cx, y, fw, mh, S(4), C_INPUT, f == fbEdit[0] ? C_FOCUS : RGB(75,75,78)); zone(cx, y, fw, mh, Z_FEED, 6); fbR[0] = rc(cx + S(8), y + S(6), fw - S(10), mh - S(12)); y += mh + S(10);
-    text(F_SMALL, RGB(180,180,180), cx, y, S(110), S(28), L"Email (optional)", -1, 0); card(cx + S(110), y, fw - S(110), S(28), S(4), C_INPUT, f == fbEdit[1] ? C_FOCUS : RGB(75,75,78)); zone(cx + S(110), y, fw - S(110), S(28), Z_FEED, 7); fbR[1] = rc(cx + S(118), y + S(5), fw - S(126), S(19)); y += S(34);
-    fb_windows(win); _snwprintf(s, 200, L"Also sends: Klyntiq %s, %s. Never your files.", VERSION, win); text(F_SMALL, C_DIM, cx, y, fw, S(20), s, -1, DT_END_ELLIPSIS); y += S(low ? 28 : 32);
-    text(F_SMALL, RGB(244,135,113), cx, y, fw - S(110), S(32), fbError, -1, DT_END_ELLIPSIS); over = zone(cx + fw - S(100), y, S(100), S(32), Z_FEED, 3); tip(L"Ctrl+Enter"); push_button(cx + fw - S(100), y, S(100), S(32), fbState == FB_SENDING ? 0 : G_SEND, fbState == FB_SENDING ? L"Sending..." : L"Send", over && fbState == FB_WRITE, fbState == FB_SENDING ? 2 : 0);
-    PostMessageW(wnd, WM_FEEDBACK, 2, 0);
+    if (H >= S(480)) text(F_UI, C_DIM, pad + S(2), top + S(54), lw - 2 * pad, S(22), L"Tell us what went wrong, or what you would like to have", -1, DT_END_ELLIPSIS);
+    if (!tight) { text(F_HEAD, C_WHITE, pad, y, wide, S(26), L"What is it about?", -1, 0); y += S(34); }
+    for (i = 0; i < 3; i++) {
+        int on = i == fbType, is = S(tight ? 16 : 28); x = pad + i * (cw1 + gap); over = zone(x, y, cw1, ch, Z_FEED, i); card(x, y, cw1, ch, S(8), on ? RGB(30,48,66) : over ? RGB(50,50,54) : RGB(38,38,40), on ? C_FOCUS : over ? RGB(84,84,88) : RGB(54,54,57));
+        if (tight) { int tw = width(F_UI, fbTypes[i], -1), at = x + (cw1 - tw - S(24)) / 2; glyph(F_TINY, on ? RGB(86,170,255) : C_DIM, at, y, is, ch, icons[i]); text(F_UI, C_WHITE, at + S(24), y, tw + 2, ch, fbTypes[i], -1, 0); }
+        else { glyph(F_ICON, on ? RGB(86,170,255) : C_TEXT, x + S(14), y + (ch - is) / 2, is, is, icons[i]); text(F_UI, C_WHITE, x + S(56), y + S(11), cw1 - S(66), S(20), fbTypes[i], -1, DT_END_ELLIPSIS); text(F_SMALL, RGB(160,160,160), x + S(56), y + S(32), cw1 - S(66), S(18), what[i], -1, DT_END_ELLIPSIS); }
+    }
+    y += ch + gap; if (!tight) { y += S(8); text(F_HEAD, C_WHITE, pad, y, wide, S(26), L"Message", -1, 0); y += S(34); }
+    mh = lb - y - S(low ? 10 : 32); if (mh > S(360)) mh = S(360); fb_box(0, pad, y, wide, mh);
+    /* the right side */
+    px = low ? 0 : lw; py = low ? lb : top; box(px, py, pw, ph, C_SIDE); zone(px, py, pw, ph, Z_DEAD, 9); px += S(low ? 16 : 24); fw = pw - S(low ? 32 : 48); fb_windows(win); _snwprintf(s, 200, L"Also sends: Klyntiq %s, %s. Never your files.", VERSION, win);
+    if (!low) {
+        glyph(F_ICON, RGB(86,170,255), px, py + S(26), S(32), S(32), icons[fbType]); text(F_HEAD, C_WHITE, px + S(46), py + S(20), fw - S(80), S(24), fbTypes[fbType], -1, DT_END_ELLIPSIS); text(F_SMALL, C_DIM, px + S(46), py + S(44), fw - S(46), S(18), what[fbType], -1, DT_END_ELLIPSIS); py += S(84);
+        text(F_SMALL, RGB(180,180,180), px, py, fw, S(18), L"Your email, if you want an answer (optional)", -1, DT_END_ELLIPSIS); py += S(20); fb_box(1, px, py, fw, S(28)); py += S(42);
+    } else { text(F_SMALL, RGB(180,180,180), px, py + S(12), S(100), S(28), L"Email (optional)", -1, 0); fb_box(1, px + S(100), py + S(12), fw - S(100), S(28)); py += S(50); }
+    over = zone(px, py, fw, S(32), Z_FEED, 3); tip(L"Ctrl+Enter"); push_button(px, py, fw, S(32), busy ? 0 : G_SEND, busy ? L"Sending..." : L"Send feedback", over && !busy, busy ? 2 : 0); py += S(low ? 34 : 40);
+    { RECT m = rc(px, py, fw, S(low ? 30 : 54)); SelectObject(back, font[F_SMALL]); SetTextColor(back, *fbError ? RGB(244,135,113) : C_DIM); DrawTextW(back, *fbError ? fbError : s, -1, &m, DT_WORDBREAK | DT_NOPREFIX); }
+    icon_button(W - S(42), top + S(12), S(30), 0xE8BB, Z_FEED, 4, L"Close (Esc)", 0, F_TINY); PostMessageW(wnd, WM_FEEDBACK, 2, 0);
 }
