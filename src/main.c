@@ -25,7 +25,7 @@ static ReplaceFile_t pReplaceFile; static HWND wnd;
 enum { C_NONE, C_NEW, C_OPEN, C_OPENDIR, C_CLOSEDIR, C_SAVE, C_SAVEAS, C_SAVEALL, C_CLOSETAB, C_CLOSEALL, C_REOPEN, C_EXIT, C_UNDO, C_REDO, C_CUT, C_COPY, C_PASTE, C_FIND, C_REPLACE, C_FINDFILES, C_REPLFILES,
     C_COMMENT, C_FORMAT, C_ALL, C_ADDNEXT, C_ADDALL, C_ADDUP, C_ADDDOWN, C_COPYUP, C_COPYDOWN, C_MOVEUP, C_MOVEDOWN, C_DELLINE, C_PICKLINE, C_BRACKET, C_INDENT, C_OUTDENT, C_BELOW, C_ABOVE, C_UPPER, C_LOWER, C_TRIM,
     C_PALETTE, C_VIEWFILES, C_VIEWSEARCH, C_SIDEBAR, C_PANEL, C_TERMINAL, C_MINIMAP, C_BIGGER, C_SMALLER, C_NORMAL, C_QUICK, C_GOTO, C_NEXTTAB, C_PREVTAB, C_NEXT, C_PREV, C_RUN, C_STOP, C_NEWTERM, C_LANG, C_KEYS, C_ABOUT, C_UNINSTALL,
-    C_NEWHERE, C_NEWDIR, C_REFRESH, C_COLLAPSE, C_RENAME, C_DELETE, C_REVEAL, C_COPYPATH, C_SETTINGS, C_MORE, C_CLOSEOTHERS, C_TERMHERE, C_SUGGEST, C_AUTOSAVE, C_DUPLICATE, C_COPYREL, C_SERVE, C_STOPSERVE, C_PORTS, C_PREVIEW };
+    C_NEWHERE, C_NEWDIR, C_REFRESH, C_COLLAPSE, C_RENAME, C_DELETE, C_REVEAL, C_COPYPATH, C_SETTINGS, C_MORE, C_CLOSEOTHERS, C_TERMHERE, C_SUGGEST, C_AUTOSAVE, C_DUPLICATE, C_COPYREL, C_SERVE, C_STOPSERVE, C_PORTS, C_PREVIEW, C_NEWPROJ };
 
 #include "buffer.c"
 #include "lang.c"
@@ -36,7 +36,7 @@ enum { C_NONE, C_NEW, C_OPEN, C_OPENDIR, C_CLOSEDIR, C_SAVE, C_SAVEAS, C_SAVEALL
 enum { CTRL = 1, SHIFT = 2, ALT = 4, AFTERK = 8 };
 typedef struct { int id; const WCHAR *name, *keys; int vk, mods, needDoc; } Command;
 static const Command commands[] = {
-    { C_NEW, L"New File", L"Ctrl+N", 'N', CTRL }, { C_OPEN, L"Open File...", L"Ctrl+O", 'O', CTRL }, { C_OPENDIR, L"Open Folder...", L"Ctrl+K Ctrl+O", 'O', CTRL | AFTERK }, { C_CLOSEDIR, L"Close Folder", L"Ctrl+K F", 'F', AFTERK },
+    { C_NEW, L"New File", L"Ctrl+N", 'N', CTRL }, { C_NEWPROJ, L"New Project...", L"Ctrl+Shift+N", 'N', CTRL | SHIFT }, { C_OPEN, L"Open File...", L"Ctrl+O", 'O', CTRL }, { C_OPENDIR, L"Open Folder...", L"Ctrl+K Ctrl+O", 'O', CTRL | AFTERK }, { C_CLOSEDIR, L"Close Folder", L"Ctrl+K F", 'F', AFTERK },
     { C_SAVE, L"Save", L"Ctrl+S", 'S', CTRL, 1 }, { C_SAVEAS, L"Save As...", L"Ctrl+Shift+S", 'S', CTRL | SHIFT, 1 }, { C_SAVEALL, L"Save All", L"Ctrl+K S", 'S', AFTERK, 1 }, { C_AUTOSAVE, L"Auto Save", L"", 0, 0 },
     { C_CLOSETAB, L"Close File", L"Ctrl+W", 'W', CTRL, 1 }, { C_CLOSEOTHERS, L"Close Other Files", L"", 0, 0, 1 }, { C_CLOSEALL, L"Close All Files", L"Ctrl+K W", 'W', AFTERK, 1 }, { C_REOPEN, L"Reopen Closed File", L"Ctrl+Shift+T", 'T', CTRL | SHIFT }, { C_EXIT, L"Exit", L"Alt+F4", 0, 0 },
     { C_UNDO, L"Undo", L"Ctrl+Z", 'Z', CTRL, 1 }, { C_REDO, L"Redo", L"Ctrl+Y", 'Y', CTRL, 1 }, { C_CUT, L"Cut", L"Ctrl+X", 'X', CTRL, 1 }, { C_COPY, L"Copy", L"Ctrl+C", 'C', CTRL, 1 }, { C_PASTE, L"Paste", L"Ctrl+V", 'V', CTRL, 1 },
@@ -60,7 +60,7 @@ static const Command commands[] = {
     { C_COPY, 0, 0, VK_INSERT, CTRL, 1 }, { C_PASTE, 0, 0, VK_INSERT, SHIFT, 1 }, { C_CUT, 0, 0, VK_DELETE, SHIFT, 1 }, { C_COMMENT, 0, 0, 'C', CTRL | AFTERK, 1 }, { C_COMMENT, 0, 0, 'U', CTRL | AFTERK, 1 }, { 0 } };
 
 static const int menus[8][24] = {
-    { C_NEW, C_OPEN, C_OPENDIR, 0, C_NEWHERE, C_NEWDIR, 0, C_SAVE, C_SAVEAS, C_SAVEALL, C_AUTOSAVE, 0, C_CLOSETAB, C_CLOSEALL, C_REOPEN, C_CLOSEDIR, 0, C_SETTINGS, C_EXIT, -1 },
+    { C_NEWPROJ, C_NEW, C_OPEN, C_OPENDIR, 0, C_NEWHERE, C_NEWDIR, 0, C_SAVE, C_SAVEAS, C_SAVEALL, C_AUTOSAVE, 0, C_CLOSETAB, C_CLOSEALL, C_REOPEN, C_CLOSEDIR, 0, C_SETTINGS, C_EXIT, -1 },
     { C_UNDO, C_REDO, 0, C_CUT, C_COPY, C_PASTE, 0, C_FIND, C_REPLACE, 0, C_FINDFILES, C_REPLFILES, 0, C_COMMENT, C_FORMAT, C_TRIM, -1 },
     { C_ALL, C_PICKLINE, 0, C_COPYUP, C_COPYDOWN, C_MOVEUP, C_MOVEDOWN, C_DELLINE, 0, C_ADDUP, C_ADDDOWN, C_ADDNEXT, C_ADDALL, -1 },
     { C_PALETTE, 0, C_VIEWFILES, C_VIEWSEARCH, C_TERMINAL, 0, C_SIDEBAR, C_PANEL, C_MINIMAP, C_PREVIEW, 0, C_BIGGER, C_SMALLER, C_NORMAL, 0, C_LANG, -1 },
@@ -120,7 +120,7 @@ static void pick_row(int i) { int vis = (sideList.bottom - sideList.top) / S(22)
 
 static void activate(Doc *d)
 {
-    int i, x = 0; sugOn = 0; setOn = 0; D = d; maxW = 0;
+    int i, x = 0; sugOn = 0; setOn = 0; newOn = 0; D = d; maxW = 0;
     if (!d) { findOn = 0; redraw(); return; }
     for (i = 0; i < nDocs && docs[i] != d; i++) x += tab_w(docs[i]);
     if (tabBar.right) { int w = tabBar.right - tabBar.left, t = tab_w(d); if (x < tabX) tabX = x; else if (x + t > tabX + w) tabX = x + t - w; }
@@ -246,7 +246,7 @@ static void check_disk(void)                    /* files another program changed
 }
 
 /* ---------- project ---------- */
-static void pv_close(void), pv_toggle(const WCHAR *from);
+static void pv_close(void), pv_toggle(const WCHAR *from), new_open(void), new_close(void);
 static void set_root(const WCHAR *p)
 {
     pv_close();
@@ -641,6 +641,21 @@ static void stop_run(void) { int i; for (i = nTerms - 1; i >= 0; i--) if (terms[
 
 #include "server.c"
 
+/* A TypeScript file in a project with a tsconfig.json: builds the project with its own settings and gives the file that comes out. */
+static int json_text(const WCHAR *t, const WCHAR *key, WCHAR *out)
+{
+    const WCHAR *s = wcsstr(t, key); int n = 0; *out = 0; if (!s) return 0; s += lstrlenW(key); while (*s == ' ' || *s == ':') s++; if (*s++ != '"') return 0;
+    while (*s && *s != '"' && n < 250) { out[n++] = *s == '/' ? '\\' : *s; s++; } while (n && out[n - 1] == '\\') n--; out[n] = 0; if (out[0] == '.' && out[1] == '\\') memmove(out, out + 2, (n - 1) * 2); return *out && lstrcmpW(out, L".");
+}
+static int ts_project(const WCHAR *file, WCHAR *q)
+{
+    WCHAR cfg[PATHS], f[PATHS], up[PATHS], from[PATHS], to[PATHS], js[PATHS], a[260], b[260], *t, *dot; const WCHAR *r; BYTE *raw; int n, enc, len;
+    folder_of(file, cfg); while (!join(f, cfg, L"tsconfig.json") || !is_file(f)) { if (!lstrcmpiW(cfg, root)) return 0; folder_of(cfg, up); if (!lstrcmpiW(up, cfg)) return 0; lstrcpyW(cfg, up); }
+    if (!(raw = read_file(f, &n, 0))) return 0; t = decode(raw, n, &enc, &len); free(raw); t[len] = 0; n = json_text(t, L"\"outDir\"", a); if (!json_text(t, L"\"rootDir\"", b)) *b = 0; free(t);
+    lstrcpyW(to, cfg); if (n && !join(to, cfg, a)) return 0; lstrcpyW(from, cfg); if (*b) join(from, cfg, b); else if (n && join(up, cfg, L"src") && under(file, up)) lstrcpyW(from, up);
+    if (!under(file, from)) return 0; r = file + lstrlenW(from); while (*r == '\\') r++; if (!join(js, to, r)) return 0; if ((dot = wcsrchr(js, '.'))) lstrcpyW(dot, L".js");
+    _snwprintf(q, 3 * PATHS, L"tsc -p \"%s\" && node \"%s\"", cfg, js); return 1;
+}
 static void run_file(void)
 {
     WCHAR c[4000], q[3 * PATHS], dir[PATHS], base[PATHS], win[MAX_PATH], tcc[PATHS], *dot, title[80]; const WCHAR *p; int l;
@@ -650,13 +665,14 @@ static void run_file(void)
     if (l == L_CS) { GetWindowsDirectoryW(win, MAX_PATH); _snwprintf(q, 3 * PATHS, L"\"%s\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe\" /nologo /platform:x64 /out:\"%s.exe\" \"%s\" && \"%s.exe\"", win, base, p, base); }
     else if (l == L_JS && dot && lstrcmpiW(p + (dot - base), L".jsx")) _snwprintf(q, 3 * PATHS, L"node \"%s\"", p);
     else if (l == L_JS) _snwprintf(q, 3 * PATHS, L"tsc --allowJs --target ES2020 --module commonjs --jsx react \"%s\"", p);
+    else if (l == L_TS && ts_project(p, q)) ;
     else if (l == L_TS && dot && !lstrcmpiW(p + (dot - base), L".tsx")) _snwprintf(q, 3 * PATHS, L"tsc --target ES2020 --module commonjs --jsx react \"%s\"", p);
     else if (l == L_TS) _snwprintf(q, 3 * PATHS, L"tsc --target ES2020 --module commonjs \"%s\" && node \"%s.js\"", p, base);
     else if (l == L_PHP) _snwprintf(q, 3 * PATHS, L"php \"%s\"", p); else if (l == L_PY) _snwprintf(q, 3 * PATHS, L"python \"%s\"", p);
     else if (!lstrcmpW(langs[l].name, L"C")) { join(tcc, exeDir, L"tcc\\tcc.exe"); if (is_file(tcc)) _snwprintf(q, 3 * PATHS, L"\"%s\" -run \"%s\"", tcc, p); else _snwprintf(q, 3 * PATHS, L"gcc -o \"%s.exe\" \"%s\" && \"%s.exe\"", base, p, base); }
     else if (!lstrcmpW(langs[l].name, L"C++")) _snwprintf(q, 3 * PATHS, L"g++ -o \"%s.exe\" \"%s\" && \"%s.exe\"", base, p, base);
     else if (!lstrcmpW(langs[l].name, L"Java")) _snwprintf(q, 3 * PATHS, L"java \"%s\"", p); else if (!lstrcmpW(langs[l].name, L"Go")) _snwprintf(q, 3 * PATHS, L"go run \"%s\"", p);
-    else if (!lstrcmpW(langs[l].name, L"Batch")) _snwprintf(q, 3 * PATHS, L"\"%s\"", p); else if (!lstrcmpW(langs[l].name, L"PowerShell")) _snwprintf(q, 3 * PATHS, L"powershell -NoProfile -ExecutionPolicy Bypass -File \"%s\"", p); else if (!lstrcmpW(langs[l].name, L"Dart")) _snwprintf(q, 3 * PATHS, L"dart run \"%s\"", p);
+    else if (!lstrcmpW(langs[l].name, L"Rust")) lstrcpyW(q, L"cargo run"); else if (!lstrcmpW(langs[l].name, L"Batch")) _snwprintf(q, 3 * PATHS, L"\"%s\"", p); else if (!lstrcmpW(langs[l].name, L"PowerShell")) _snwprintf(q, 3 * PATHS, L"powershell -NoProfile -ExecutionPolicy Bypass -File \"%s\"", p); else if (!lstrcmpW(langs[l].name, L"Dart")) _snwprintf(q, 3 * PATHS, L"dart run \"%s\"", p);
     if (!*q) { say(L"%s files can't be run. Open a C#, JavaScript, TypeScript, PHP, Python, C or HTML file.", langs[l].name); return; }
     stop_run(); *note = 0; noteUntil = 0;
     _snwprintf(c, 4000, L"cmd.exe /s /k \"%s\"", q); c[3999] = 0; _snwprintf(title, 80, L"Run: %.60s", leaf(p)); open_terminal(c, dir, title, 1);
@@ -696,7 +712,7 @@ static void menu_icon(HMENU m, int code, int dim)           /* gives the last li
 }
 static int command_icon(int c)
 {
-    static const int a[][2] = { { C_NEW, 0xE7C3 }, { C_NEWHERE, 0xE7C3 }, { C_NEWDIR, 0xE8F4 }, { C_OPEN, 0xE8E5 }, { C_OPENDIR, 0xE8B7 }, { C_SAVE, G_SAVE }, { C_SAVEAS, G_SAVE }, { C_SAVEALL, G_SAVE }, { C_CLOSETAB, 0xE8BB }, { C_SETTINGS, 0xE713 }, { C_UNDO, G_UNDO }, { C_REDO, G_REDO }, { C_CUT, G_CUT }, { C_COPY, G_COPY }, { C_PASTE, G_PASTE },
+    static const int a[][2] = { { C_NEWPROJ, G_PROJECT }, { C_NEW, 0xE7C3 }, { C_NEWHERE, 0xE7C3 }, { C_NEWDIR, 0xE8F4 }, { C_OPEN, 0xE8E5 }, { C_OPENDIR, 0xE8B7 }, { C_SAVE, G_SAVE }, { C_SAVEAS, G_SAVE }, { C_SAVEALL, G_SAVE }, { C_CLOSETAB, 0xE8BB }, { C_SETTINGS, 0xE713 }, { C_UNDO, G_UNDO }, { C_REDO, G_REDO }, { C_CUT, G_CUT }, { C_COPY, G_COPY }, { C_PASTE, G_PASTE },
         { C_FIND, 0xE721 }, { C_FINDFILES, 0xE721 }, { C_REPLACE, 0xE8AB }, { C_REPLFILES, 0xE8AB }, { C_FORMAT, G_LINES }, { C_COMMENT, G_NOTE }, { C_PALETTE, G_LINES }, { C_VIEWFILES, 0xE8A5 }, { C_VIEWSEARCH, 0xE721 }, { C_TERMINAL, 0xE756 }, { C_NEWTERM, 0xE710 }, { C_TERMHERE, 0xE756 }, { C_QUICK, 0xE721 }, { C_BIGGER, 0xE710 }, { C_SMALLER, 0xE738 },
         { C_RUN, 0xE768 }, { C_STOP, G_STOP }, { C_SERVE, 0xE774 }, { C_STOPSERVE, G_STOP }, { C_PREVIEW, G_SIDE }, { C_DUPLICATE, G_COPY }, { C_RENAME, 0xE70F }, { C_DELETE, G_BIN }, { C_REVEAL, 0xE8B7 }, { C_REFRESH, 0xE72C }, { C_KEYS, 0xE765 }, { C_ABOUT, 0xE946 }, { C_UNINSTALL, G_BIN }, { C_NEXT, 0xE74B }, { C_PREV, 0xE74A }, { C_MOVEUP, 0xE74A }, { C_MOVEDOWN, 0xE74B }, { 0, 0 } };
     int i; for (i = 0; a[i][0]; i++) if (a[i][0] == c) return a[i][1]; return 0;
@@ -731,10 +747,11 @@ static void run_command(int c)
     if (treeEdit && focusAt == AT_FIELD && (c == C_UNDO || c == C_REDO)) return;
     if (c != C_COPY && c != C_PASTE && c != C_CUT && c != C_ALL && treeEdit) leave_name();
     if (setOn && c != C_SETTINGS && c != C_AUTOSAVE && c != C_MINIMAP && c != C_BIGGER && c != C_SMALLER && c != C_NORMAL && c != C_ABOUT && c != C_UNINSTALL && c != C_STOPSERVE && c != C_PORTS && c != C_EXIT) { setOn = 0; focusAt = D ? AT_TEXT : AT_NONE; redraw(); if (c == C_CLOSETAB) return; }
+    if (newOn && c != C_NEWPROJ && c != C_COPY && c != C_PASTE && c != C_CUT && c != C_ALL && c != C_UNDO && c != C_REDO && c != C_EXIT) { new_close(); if (c == C_CLOSETAB) return; }
     if (focusAt == AT_TREE && (c == C_CUT || c == C_COPY)) { clip_row(c == C_CUT); return; }
     if (focusAt == AT_TREE && c == C_PASTE) { paste_row(); return; }
     if (focusAt == AT_TREE && c == C_UNDO) { undo_move(); return; }
-    for (i = 0; commands[i].id; i++) if (commands[i].id == c && commands[i].needDoc && !D) return;
+    for (i = 0; commands[i].id; i++) if (commands[i].id == c && commands[i].needDoc && !D && !(focusAt == AT_FIELD && (c == C_ALL || c == C_COPY || c == C_CUT || c == C_PASTE))) return;
     if (focusAt == AT_FIELD && focusField >= 0 && (c == C_COPY || c == C_CUT || c == C_PASTE || c == C_ALL)) {
         Field *f = fields + focusField; int a = f->a < f->p ? f->a : f->p, b = f->a < f->p ? f->p : f->a, n; WCHAR *s;
         if (c == C_ALL) { f->a = 0; f->p = f->n; redraw(); return; }
@@ -794,8 +811,9 @@ static void run_command(int c)
     case C_SERVE: if (focusAt != AT_TREE && D) { if ((dirty(D) || !D->path) && !save_doc(D, 0)) break; } target_path(p); if (*p) { Doc *d = find_doc(p); if (d && dirty(d) && !save_doc(d, 0)) break; open_served(p); } else say(L"Open a file or a folder first."); break;
     case C_STOPSERVE: if (server_on()) stop_server(); else say(L"The server is not running."); break;
     case C_PORTS: port_menu(); break;
+    case C_NEWPROJ: if (newOn) new_close(); else new_open(); break;
     case C_PREVIEW: target_path(p); pv_toggle(p); break;
-    case C_SETTINGS: setOn = !setOn; if (setOn) { focusField = -1; focusAt = D ? AT_TEXT : AT_NONE; pick_section(setSection); } sugOn = 0; redraw(); break;
+    case C_SETTINGS: newOn = 0; setOn = !setOn; if (setOn) { focusField = -1; focusAt = D ? AT_TEXT : AT_NONE; pick_section(setSection); } sugOn = 0; redraw(); break;
     case C_AUTOSAVE: autoSave = !autoSave; if (autoSave) auto_save(); say(autoSave ? L"Auto Save is on. Files are saved one second after you stop typing." : L"Auto Save is off"); SetTimer(wnd, T_IDLE, 1000, 0); break;
     case C_DUPLICATE: duplicate_row(); break;
     case C_QUICK: open_quick(1, L""); break;
@@ -837,12 +855,14 @@ static void run_command(int c)
 }
 
 #include "preview.c"
+static Doc *open_file(const WCHAR *path, int look);
+#include "templates.c"
 #include "settings.c"
 
 /* ---------- keys ---------- */
 static void field_changed(int i)
 {
-    if (i == FD_FIND) find_typed(); else if (i == FD_SIDE) SetTimer(wnd, T_SEARCH, 300, 0); else if (i == FD_QUICK) fill_picks(); else if (i == FD_TREE) check_name(); redraw();
+    if (i == FD_FIND) find_typed(); else if (i == FD_SIDE) SetTimer(wnd, T_SEARCH, 300, 0); else if (i == FD_QUICK) fill_picks(); else if (i == FD_TREE) check_name(); else if (i == FD_NEWNAME || i == FD_NEWHOME) *newErr = 0; redraw();
 }
 static void field_insert(Field *f, WCHAR c) { int a = f->a < f->p ? f->a : f->p, b = f->a < f->p ? f->p : f->a; if (f->n - (b - a) > 1000) return; memmove(f->t + a + 1, f->t + b, (f->n - b + 1) * 2); f->t[a] = c; f->n += 1 - (b - a); f->a = f->p = a + 1; }
 static void field_erase(Field *f, int a, int b) { memmove(f->t + a, f->t + b, (f->n - b + 1) * 2); f->n -= b - a; f->a = f->p = a; }
@@ -851,6 +871,7 @@ static int field_word(Field *f, int p, int dir) { if (dir < 0) { while (p && !is
 static int field_key(int vk, int ctrl, int shift, int alt)
 {
     int i = focusField, p; Field *f = fields + i; show_caret();
+    if ((i == FD_NEWNAME || i == FD_NEWHOME) && (vk == VK_ESCAPE || vk == VK_RETURN || vk == VK_TAB || vk == VK_UP || vk == VK_DOWN)) return new_key(vk, i);
     switch (vk) {
     case VK_LEFT: p = !shift && f->a != f->p ? (f->a < f->p ? f->a : f->p) : ctrl ? field_word(f, f->p, -1) : f->p ? f->p - 1 : 0; break;
     case VK_RIGHT: p = !shift && f->a != f->p ? (f->a > f->p ? f->a : f->p) : ctrl ? field_word(f, f->p, 1) : f->p < f->n ? f->p + 1 : f->n; break;
@@ -914,6 +935,7 @@ static int key_down(int vk, int mods)
     if (k) { afterK = 0; noteUntil = 0; for (i = 0; commands[i].id; i++) if (commands[i].vk == vk && commands[i].mods == (mods | AFTERK)) { run_command(commands[i].id); return 1; } say(L"There is no command for those keys."); return 1; }
     if (vk == VK_ESCAPE && drag == DR_ROW) { drag = rowMoving = 0; dropRow = -2; ReleaseCapture(); redraw(); return 1; }
     if (setOn && !ctrl && !alt && vk != VK_F5) return settings_key(vk);
+    if (newOn && focusAt != AT_FIELD && !ctrl && !alt) return new_key(vk, FD_NEWHOME);
     if (vk == VK_ESCAPE && quickOn && focusField != FD_QUICK) { close_quick(); return 1; }
     if (sugOn && focusAt == AT_TEXT && !ctrl && !alt) {
         if (vk == VK_UP || vk == VK_DOWN) { sugAt = (sugAt + (vk == VK_UP ? nSug - 1 : 1)) % nSug; redraw(); return 1; }
@@ -944,7 +966,7 @@ static int key_down(int vk, int mods)
 
 static void char_typed(WCHAR c)
 {
-    if (setOn) return;
+    if (setOn || (newOn && focusAt != AT_FIELD)) return;
     if (focusAt == AT_FIELD && focusField >= 0) {
         Field *f = fields + focusField; int i = focusField; show_caret();
         if (c == 8) { if (f->a != f->p) field_erase(f, f->a < f->p ? f->a : f->p, f->a < f->p ? f->p : f->a); else if (f->p) field_erase(f, f->p - (f->p > 1 && is_low(f->t[f->p - 1]) ? 2 : 1), f->p); field_changed(i); }
@@ -1018,6 +1040,7 @@ static void click(int x, int y, int mods)
     case Z_PSPLIT: start_drag(DR_PANEL); break;
     case Z_PVSPLIT: start_drag(DR_PV); break;
     case Z_PV: pv_click(z.arg); break;
+    case Z_NEW: new_click(z.arg); break;
     case Z_TAB: activate(docs[z.arg]); if (clicks == 2 && preview == D) preview = 0; focus_text(); start_drag(DR_TAB); break;
     case Z_TABX: close_doc(docs[z.arg]); break;
     case Z_TABS: if (clicks == 2) new_doc(); break;
@@ -1056,7 +1079,7 @@ static void click(int x, int y, int mods)
 static void right_click(int x, int y)
 {
     static const int inText[] = { C_CUT, C_COPY, C_PASTE, 0, C_RUN, C_SERVE, 0, C_COMMENT, C_FORMAT, C_ADDALL, 0, C_PALETTE, -1 }, onRow[] = { C_SERVE, C_PREVIEW, 0, C_NEWHERE, C_NEWDIR, 0, C_CUT, C_COPY, C_PASTE, C_DUPLICATE, 0, C_RENAME, C_DELETE, 0, C_COPYPATH, C_COPYREL, C_REVEAL, C_TERMHERE, -1 }, noRow[] = { C_SERVE, C_PREVIEW, 0, C_NEWHERE, C_NEWDIR, C_PASTE, 0, C_REVEAL, C_TERMHERE, C_REFRESH, -1 }, onTab[] = { C_CLOSETAB, C_CLOSEOTHERS, C_CLOSEALL, 0, C_SERVE, C_REVEAL, C_COPYPATH, -1 }, inTerm[] = { C_COPY, C_PASTE, 0, C_NEWTERM, -1 };
-    Zone *q = zone_at(x, y), z; int c = 0; WCHAR path[PATHS]; if (!q || quickOn || setOn) return; z = *q; if (treeEdit) { *path = 0; if (z.id == Z_ROW && z.arg < nRows) node_path(rows[z.arg], path); leave_name(); if (*path && (z.arg = find_row(path)) < 0) return; UpdateWindow(wnd); }
+    Zone *q = zone_at(x, y), z; int c = 0; WCHAR path[PATHS]; if (!q || quickOn || setOn || (newOn && q->id != Z_FIELD)) return; z = *q; if (treeEdit) { *path = 0; if (z.id == Z_ROW && z.arg < nRows) node_path(rows[z.arg], path); leave_name(); if (*path && (z.arg = find_row(path)) < 0) return; UpdateWindow(wnd); }
     if (z.id == Z_TEXT) { Pos t = text_at(x, y); int i, in = 0; focus_text(); for (i = 0; i < D->nCur; i++) in |= has_sel(D->cur + i) && cmp(t, lo(D->cur + i)) >= 0 && cmp(t, hi(D->cur + i)) <= 0; if (!in) one_cur(D, t, t); redraw(); c = pop_menu(inText, x, y); }
     else if (z.id == Z_ROW || z.id == Z_ROOT || (z.id == Z_SIDELIST && view == V_FILES)) { pick_row(z.id == Z_ROW ? z.arg : -1); focusAt = AT_TREE; focusField = -1; redraw(); UpdateWindow(wnd); c = pop_menu(z.id == Z_ROW ? onRow : noRow, x, y); if (z.id != Z_ROW && c == C_REVEAL) {  shell_open(0, root, 0); return; } if (z.id != Z_ROW && c == C_TERMHERE) c = C_NEWTERM; }
     else if (z.id == Z_TAB || z.id == Z_TABX) { activate(docs[z.arg]); focus_text(); c = pop_menu(onTab, x, y); }
@@ -1067,6 +1090,7 @@ static void right_click(int x, int y)
 static void wheel(int x, int y, int d, int mods, int sideways)
 {
     static int rest; Zone *z = zone_at(x, y); int id = z ? z->id : 0, lines = 3, n; SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0); if (lines < 1 || lines > 30) lines = 3;
+    if (newOn) { newTop -= d * S(60) / 120; redraw(); return; }
     if (setOn) { setTop -= setSection == S_KEYS ? d / 40 : d / 120; redraw(); return; }
     if (mods & CTRL) { zoom(codeSize + (d > 0 ? 1 : -1)); return; }
     rest += d; n = rest / 40; rest -= n * 40; n = n * lines / 3; tipOn = 0;
@@ -1088,7 +1112,7 @@ static void save_session(void)
     n += _snwprintf(s + n, 500, L"W %d %d %d %d %d %d %d %d %d %d\n", w.rcNormalPosition.left, w.rcNormalPosition.top, w.rcNormalPosition.right, w.rcNormalPosition.bottom, w.showCmd == SW_SHOWMAXIMIZED || (w.flags & WPF_RESTORETOMAXIMIZED && w.showCmd == SW_SHOWMINIMIZED), sideOn, MulDiv(sideW, 96, dpi), MulDiv(panelH, 96, dpi), mapOn, codeSize);
     n += _snwprintf(s + n, 90, L"S %d %d %d %d %d %d %d %d\n", autoSave, sugAuto, askDelete, liveOn, portWanted, newTab, pvDev, pvW);
     for (i = nRecent - 1; i >= 0; i--) { s = grow(s, n + PATHS + 10, &cap, 2); n += _snwprintf(s + n, PATHS + 9, L"C %s\n", recent[i]); }
-    s = grow(s, n + PATHS + 10, &cap, 2); n += _snwprintf(s + n, PATHS + 9, L"R %s\n", root);
+    s = grow(s, n + PATHS + 10, &cap, 2); n += _snwprintf(s + n, PATHS + 9, L"R %s\n", root); if (*newHome) { s = grow(s, n + PATHS + 10, &cap, 2); n += _snwprintf(s + n, PATHS + 9, L"N %s\n", newHome); }
     for (i = 0; i < nDocs; i++) {
         Doc *d = docs[i]; int saved = dirty(d) || !d->path;
         if (saved && d->backedUp != d->ver) {
@@ -1110,7 +1134,7 @@ static void load_session(RECT *r, int *max, WCHAR *folder)
         WCHAR *a = s + 2; for (e = s; *e && *e != '\n'; e++) ; if (*e) *e++ = 0; if (!*s || !s[1]) continue;
         if (*s == 'W') { r->left = snum(&a); r->top = snum(&a); r->right = snum(&a); r->bottom = snum(&a); *max = snum(&a); sideOn = snum(&a); sideW = S(snum(&a)); panelH = S(snum(&a)); mapOn = snum(&a); codeSize = within(snum(&a), 8, 40); }
         else if (*s == 'S') { autoSave = snum(&a); sugAuto = snum(&a); askDelete = snum(&a); liveOn = snum(&a); portWanted = within(snum(&a), 1024, 65000); newTab = within(snum(&a), 1, 8); pvDev = within(snum(&a), 0, 2); pvW = within(snum(&a), 0, 5000); }
-        else if (*s == 'C') add_recent(a); else if (*s == 'R') lstrcpynW(folder, a, PATHS - 300);
+        else if (*s == 'C') add_recent(a); else if (*s == 'R') lstrcpynW(folder, a, PATHS - 300); else if (*s == 'N') lstrcpynW(newHome, a, PATHS - 300);
         else if (*s == 'T') {
             int act = num(&a), back1 = num(&a), lang = num(&a), en = num(&a), eol = num(&a), unt = num(&a), l = num(&a), c = num(&a), top = num(&a); unsigned hi1 = num(&a), lo1 = num(&a); int tab = num(&a), sp = num(&a); Doc *d = 0; if (*a == ' ') a++;
             if (back1) {
@@ -1182,7 +1206,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
         if (z->id != hot.id || z->arg != hot.arg || memcmp(&z->r, &hot.r, sizeof(RECT))) { hot = *z; tipOn = 0; if (hot.tip) SetTimer(h, T_TIP, 600, 0); redraw(); } return 0; }
     case WM_MOUSELEAVE: case WM_NCMOUSEMOVE: if (hot.id || tipOn || mouse.x != -1) { memset(&hot, 0, sizeof hot); mouse.x = mouse.y = -1; tipOn = 0; redraw(); } break;
     case WM_SETCURSOR: if (LOWORD(l) == HTCLIENT) { static const int shapes[] = { 32512, 32513, 32649, 32644, 32645 }; Zone *z; GetCursorPos(&pt); ScreenToClient(h, &pt); z = zone_at(pt.x, pt.y); SetCursor(LoadCursorW(0, (WCHAR *)(INT_PTR)shapes[drag == DR_SPLIT || drag == DR_PV ? 3 : drag == DR_PANEL ? 4 : drag == DR_TEXT || drag == DR_TERM || drag == DR_FIELD ? 1 : drag ? 0 : z ? pointer_for(z->id, z->arg) : 0])); return 1; } break;
-    case WM_APP + 21: if (setOn) pvHidden = 1; pv_place(); return 0;
+    case WM_APP + 21: if (setOn || newOn) pvHidden = 1; pv_place(); return 0;
     case WM_MOVE: if (pvCtl) COM(pvCtl, 23, (void *))(pvCtl); break;
     case WM_APP + 20: say(L"This server uses http, not https. Open http://localhost:%d", srvPort); return 0;
     case WM_LBUTTONDOWN: if (stale) UpdateWindow(h); click(x, y, mods_now()); return 0;
@@ -1218,7 +1242,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
     if (testing) {
         if (m == WM_APP + 8) return key_down((int)w, (int)l);
         if (m == WM_APP + 9) { run_command((int)w); return 1; }
-        if (m == WM_APP + 10) switch (w) { case 0: return D ? D->cur[0].p.l : -1; case 1: return D ? D->cur[0].p.c : -1; case 2: return D ? D->nL : -1; case 3: return nDocs; case 4: return D ? D->nCur : 0; case 5: return D ? dirty(D) : 0; case 6: return nHits; case 7: return searching; case 8: return nFound; case 9: return nRows; case 10: return focusAt; case 11: return D ? D->lang : -1; case 12: return nPicks; case 13: return nTerms; case 14: return (int)(D ? D->sy / lh : 0); case 15: return autoSave; case 16: return treeEdit; case 17: return treeAt; case 18: return setOn; case 19: return D ? D->gone : 0; case 20: return sideTop; case 21: return listener ? srvPort : 0; case 22: return phpTerm ? phpPort : 0; case 23: return setSection; case 25: return pvReady; case 26: return MAKELONG(pvArea.right - pvArea.left, pvArea.bottom - pvArea.top); case 24: return pointer_for((int)l & 0xFF, (int)l >> 8); }
+        if (m == WM_APP + 10) switch (w) { case 0: return D ? D->cur[0].p.l : -1; case 1: return D ? D->cur[0].p.c : -1; case 2: return D ? D->nL : -1; case 3: return nDocs; case 4: return D ? D->nCur : 0; case 5: return D ? dirty(D) : 0; case 6: return nHits; case 7: return searching; case 8: return nFound; case 9: return nRows; case 10: return focusAt; case 11: return D ? D->lang : -1; case 12: return nPicks; case 13: return nTerms; case 14: return (int)(D ? D->sy / lh : 0); case 15: return autoSave; case 16: return treeEdit; case 17: return treeAt; case 18: return setOn; case 19: return D ? D->gone : 0; case 20: return sideTop; case 21: return listener ? srvPort : 0; case 22: return phpTerm ? phpPort : 0; case 23: return setSection; case 25: return pvReady; case 27: return newAt; case 28: return newOn; case 26: return MAKELONG(pvArea.right - pvArea.left, pvArea.bottom - pvArea.top); case 24: return pointer_for((int)l & 0xFF, (int)l >> 8); }
         if (m == WM_APP + 11) for (i = nZones - 1; i >= 0; i--) if (zones[i].id == (int)w && zones[i].arg == (int)l) return MAKELONG((zones[i].r.left + zones[i].r.right) / 2, (zones[i].r.top + zones[i].r.bottom) / 2);
     }
     return DefWindowProcW(h, m, w, l);

@@ -1,7 +1,7 @@
 /* Icons, drawn from lines and shapes so they stay sharp at every size.
    A picture is 24 x 24. M x y: go to, L x y: line to, C x y r: circle, D x y r: dot, R x y w h r: filled box with round corners, W n: line width, F: fill the outlines that follow, S: back to lines. */
 
-enum { G_STOP = 0xF001, G_OUT, G_BIN, G_SAVE, G_CUT, G_COPY, G_PASTE, G_UNDO, G_REDO, G_LINES, G_NOTE, G_DESKTOP, G_TABLET, G_PHONE, G_TURN, G_SIDE };
+enum { G_STOP = 0xF001, G_OUT, G_BIN, G_SAVE, G_CUT, G_COPY, G_PASTE, G_UNDO, G_REDO, G_LINES, G_NOTE, G_DESKTOP, G_TABLET, G_PHONE, G_TURN, G_SIDE, G_PROJECT };
 static const struct { int code; const char *path; } icons[] = {
     { 0xE8A5, "M 8 3 L 15 3 L 20 8 L 20 17 L 8 17 L 8 3 M 15 3 L 15 8 L 20 8 M 8 7 L 4 7 L 4 21 L 16 21 L 16 17" },
     { 0xE721, "C 10 10 6.5 M 14.7 14.7 L 21 21" },
@@ -43,6 +43,7 @@ static const struct { int code; const char *path; } icons[] = {
     { G_TABLET, "M 5 3 L 19 3 L 19 21 L 5 21 L 5 3 D 12 18 1.2" },
     { G_PHONE, "M 7 2.5 L 17 2.5 L 17 21.5 L 7 21.5 L 7 2.5 M 10.5 18.5 L 13.5 18.5" },
     { G_TURN, "M 3 10 L 14 10 L 14 21 L 3 21 L 3 10 M 11 4 L 17 4 L 20 7 L 20 14 M 17 11.5 L 20 14.5 L 23 11.5" },
+    { G_PROJECT, "M 4 4 L 10 4 L 10 10 L 4 10 L 4 4 M 14 4 L 20 4 L 20 10 L 14 10 L 14 4 M 4 14 L 10 14 L 10 20 L 4 20 L 4 14 M 17 13.5 L 17 20.5 M 13.5 17 L 20.5 17" },
     { G_SIDE, "M 3 4 L 21 4 L 21 20 L 3 20 L 3 4 M 12 4 L 12 20 M 15 9.5 L 17.5 12 L 15 14.5" },
     { 0, 0 } };
 
