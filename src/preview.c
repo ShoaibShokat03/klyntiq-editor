@@ -78,6 +78,9 @@ static void pv_show(const WCHAR *p) { lstrcpynW(pvPath, p, PATHS); urlQuiet = 1;
 static void pv_toggle(const WCHAR *from)
 {
     WCHAR p[PATHS]; if (pvOn) { pv_close(); return; } lstrcpynW(p, from, PATHS); if (D && !D->path && focusAt != AT_TREE) { say(L"Save the file first, then its preview can be shown."); return; } if (!*p) { say(L"Open a page or a folder first."); return; }
+    if (is_file(p) && lang_of(p) == N_LANGS - 1) {      /* an Asaan website runs by itself */
+        if (!site_port()) { say(L"Press F5 to start the website first, then open the preview."); return; } _snwprintf(openUrl, 3 * PATHS, L"http://localhost:%d/", site_port()); lstrcpyW(pvPath, p); pvOn = 1; pvHidden = 0; pv_go(openUrl); start_engine(); return;
+    }
     if (is_file(p) && !is_page(p)) site_of(from, p); pvOn = 1; pvGo = 1; pvHidden = 0; pv_show(p); if (pvOn) start_engine();
 }
 static void pv_update(void)                     /* a moment after typing, or after another file came to the front */

@@ -570,6 +570,7 @@ static void suggest(int force)
     for (k = 0; k < 2; k++) for (w = k ? langs[D->lang].flow : langs[D->lang].words; *w; ) { const WCHAR *e = w; while (*e && *e != ' ') e++; offer(w, (int)(e - w), sugPre, p.c - s); w = *e ? e + 1 : e; }
     if (D->lang == L_HTML || D->lang == L_PHP) for (w = L"div span class style script href section header footer button input label table form image title style"; *w; ) { const WCHAR *e = w; while (*e && *e != ' ') e++; offer(w, (int)(e - w), sugPre, p.c - s); w = *e ? e + 1 : e; }
     for (i = from; i < to && nSug < 60; i++) { Line *q = D->L + i; int a = 0, b; if (q->n > 5000) continue; while (a < q->n) { if (!is_word(q->t[a])) { a++; continue; } for (b = a; b < q->n && is_word(q->t[b]); b++) ; if (!digit(q->t[a]) && !(i == p.l && a == s)) offer(q->t + a, b - a, sugPre, p.c - s); a = b; } }
+    if (langs[D->lang].names) for (w = s > 2 && !wcsncmp(l->t + s - 3, L"db.", 3) ? langs[D->lang].dbNames : langs[D->lang].names; *w; ) { const WCHAR *e = w; while (*e && *e != ' ') e++; offer(w, (int)(e - w), sugPre, p.c - s); w = *e ? e + 1 : e; }
     if (!nSug) return; qsort(sug, nSug, sizeof *sug, by_sug); sugOn = 1; sugAt = sugTop = 0; sugFrom = s; redraw();
 }
 static void take_suggestion(void) { Pos p = D->cur[0].p; WCHAR *w = sug[sugAt]; sugOn = 0; begin(D, G_OTHER); change(D, 0, pos(p.l, sugFrom), p, w, lstrlenW(w)); finish(D); edited(); sugOn = 0; }
@@ -641,7 +642,19 @@ static int open_terminal(const WCHAR *cmd, const WCHAR *dir, const WCHAR *title,
 static void close_term(int i) { HANDLE h = end_term(i); if (h) CloseHandle(h); if (!nTerms) { panelOn = 0; if (focusAt == AT_TERM) focusAt = AT_TEXT; } redraw(); }
 static void stop_run(void) { int i; for (i = nTerms - 1; i >= 0; i--) if (terms[i]->isRun) { close_term(i); say(L"Stopped"); return; } }
 
+static void stop_site(void)                     /* waits until the website has let go of its port, so the new one can take it */
+{
+    int i; MSG m; for (i = nTerms - 1; i >= 0; i--) if (terms[i]->isRun && terms[i]->site) {
+        HANDLE h = end_term(i); DWORD t = GetTickCount(); if (!h) continue; while (GetTickCount() - t < 6000 && MsgWaitForMultipleObjects(1, &h, 0, 1000, 0x40) != 0) PeekMessageW(&m, 0, 0, 0, PM_NOREMOVE); CloseHandle(h);
+    }
+}
+
 #include "server.c"
+static void open_site(int port)
+{
+    _snwprintf(openUrl, 3 * PATHS, L"http://localhost:%d/", port); if (pvOn) pv_go(openUrl); else if (!testing && !shell_open(0, openUrl, 0)) { say(L"Could not open the browser. The address is %s", openUrl); return; }
+    say(L"Your website is open at %s  Shift+F5 stops it, F5 starts it again.", openUrl);
+}
 
 /* A TypeScript file in a project with a tsconfig.json: builds the project with its own settings and gives the file that comes out. */
 static int json_text(const WCHAR *t, const WCHAR *key, WCHAR *out)
@@ -676,8 +689,8 @@ static void run_file(void)
     else if (!lstrcmpW(langs[l].name, L"Java")) _snwprintf(q, 3 * PATHS, L"java \"%s\"", p); else if (!lstrcmpW(langs[l].name, L"Go")) _snwprintf(q, 3 * PATHS, L"go run \"%s\"", p);
     else if (!lstrcmpW(langs[l].name, L"Rust")) lstrcpyW(q, L"cargo run"); else if (!lstrcmpW(langs[l].name, L"Batch")) _snwprintf(q, 3 * PATHS, L"\"%s\"", p); else if (!lstrcmpW(langs[l].name, L"PowerShell")) _snwprintf(q, 3 * PATHS, L"powershell -NoProfile -ExecutionPolicy Bypass -File \"%s\"", p); else if (!lstrcmpW(langs[l].name, L"Asaan")) { if (!find_asaan(tcc)) { say(L"Asaan was not found on this PC. Install Asaan to run .an files."); return; } _snwprintf(q, 3 * PATHS, L"\"%s\" run \"%s\"", tcc, p); } else if (!lstrcmpW(langs[l].name, L"Dart")) _snwprintf(q, 3 * PATHS, L"dart run \"%s\"", p);
     if (!*q) { say(L"%s files can't be run. Open a C#, JavaScript, TypeScript, PHP, Python, C, Asaan or HTML file.", langs[l].name); return; }
-    stop_run(); *note = 0; noteUntil = 0;
-    _snwprintf(c, 4000, L"cmd.exe /s /k \"%s\"", q); c[3999] = 0; _snwprintf(title, 80, L"Run: %.60s", leaf(p)); open_terminal(c, dir, title, 1);
+    stop_site(); stop_run(); *note = 0; noteUntil = 0;
+    _snwprintf(c, 4000, L"cmd.exe /s /k \"%s\"", q); c[3999] = 0; _snwprintf(title, 80, L"Run: %.60s", leaf(p)); open_terminal(c, dir, title, l == N_LANGS - 1 ? 2 : 1);
 }
 
 static const WCHAR about[] = L"Klyntiq " VERSION L"\n\nA small, fast code editor written in C.\nYour files and text are never sent. Klyntiq only asks GitHub for a new version (you can turn this off in Settings), and sends what you write in Send Feedback when you press Send.";
@@ -775,6 +788,12 @@ static void step_tab(int by) { if (nDocs > 1) activate(docs[(doc_index(D) + by +
 static void zoom(int size) { double top; if (size < 8 || size > 40) return; top = D ? D->sy / lh : 0; codeSize = size; make_fonts(); if (D) { D->sy = D->ty = top * lh; maxW = 0; } SetTimer(wnd, T_IDLE, 1000, 0); redraw(); }
 static void target_path(WCHAR *p) { *p = 0; if (focusAt == AT_TREE && tree) { if (treeAt >= 0 && treeAt < nRows) node_path(rows[treeAt], p); else lstrcpyW(p, root); } else if (D && D->path) lstrcpynW(p, D->path, PATHS); else lstrcpyW(p, root); }
 
+static int is_page(const WCHAR *p);
+static void web_path(WCHAR *p)                  /* the same, but an open Asaan file wins over a file or folder that is no page */
+{
+    WCHAR q[PATHS]; target_path(p); if (!D || !D->path || D->lang != N_LANGS - 1 || is_page(p) || (is_dir(p) && ((join(q, p, L"index.html") && is_file(q)) || (join(q, p, L"index.php") && is_file(q))))) return; lstrcpynW(p, D->path, PATHS);
+}
+
 static void run_command(int c)
 {
     static WCHAR many[16000]; WCHAR p[PATHS + 20]; int i;
@@ -843,11 +862,11 @@ static void run_command(int c)
     case C_TRIM: trim_lines(); break;
     case C_SUGGEST: suggest(1); break;
     case C_PALETTE: open_quick(1, L">"); break;
-    case C_SERVE: if (focusAt != AT_TREE && D) { if ((dirty(D) || !D->path) && !save_doc(D, 0)) break; } target_path(p); if (*p) { Doc *d = find_doc(p); if (d && dirty(d) && !save_doc(d, 0)) break; open_served(p); } else say(L"Open a file or a folder first."); break;
+    case C_SERVE: if (focusAt != AT_TREE && D) { if ((dirty(D) || !D->path) && !save_doc(D, 0)) break; } web_path(p); if (*p) { Doc *d = find_doc(p); if (d && dirty(d) && !save_doc(d, 0)) break; if (is_file(p) && lang_of(p) == N_LANGS - 1) { if (site_port()) open_site(site_port()); else { open_file(p, 0); run_file(); } break; } open_served(p); } else say(L"Open a file or a folder first."); break;
     case C_STOPSERVE: if (server_on()) stop_server(); else say(L"The server is not running."); break;
     case C_PORTS: port_menu(); break;
     case C_NEWPROJ: if (newOn) new_close(); else new_open(); break;
-    case C_PREVIEW: target_path(p); pv_toggle(p); break;
+    case C_PREVIEW: web_path(p); pv_toggle(p); break;
     case C_SETTINGS: newOn = 0; setOn = !setOn; if (setOn) { focusField = -1; focusAt = D ? AT_TEXT : AT_NONE; pick_section(setSection); } sugOn = 0; redraw(); break;
     case C_AUTOSAVE: autoSave = !autoSave; if (autoSave) auto_save(); say(autoSave ? L"Auto Save is on. Files are saved one second after you stop typing." : L"Auto Save is off"); SetTimer(wnd, T_IDLE, 1000, 0); break;
     case C_DUPLICATE: duplicate_row(); break;
@@ -1276,7 +1295,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
     case WM_HITS: { Group *g = (Group *)l; if (g->gen != searchGen) free_group(g); else { add_group(g); redraw(); } return 0; }
     case WM_FOUND: if ((LONG)w == searchGen) { searching = 0; redraw(); } return 0;
     case WM_TREE: SetTimer(h, T_TREE, 300, 0); return 0;
-    case WM_OUT: { Chunk *c = (Chunk *)l; Term *t = term_by(c->id); static DWORD last; if (t) { term_out(t, c->b, c->n); redraw(); if (GetTickCount() - last > 60) { last = GetTickCount(); UpdateWindow(h); } } return 0; }
+    case WM_OUT: { Chunk *c = (Chunk *)l; Term *t = term_by(c->id); static DWORD last; if (t) { term_out(t, c->b, c->n); if (t->isRun == 2 && site_ready(t)) open_site(t->site); redraw(); if (GetTickCount() - last > 60) { last = GetTickCount(); UpdateWindow(h); } } return 0; }
     case WM_ENDED: for (i = 0; i < nTerms; i++) if (terms[i]->id == (int)w) { close_term(i); break; } return 0;
     case WM_DROPFILES: { UINT (WINAPI *q)(HANDLE, UINT, WCHAR *, UINT) = from_dll(L"shell32.dll", "DragQueryFileW"); void (WINAPI *f)(HANDLE) = from_dll(L"shell32.dll", "DragFinish"); WCHAR p[PATHS]; BOOL (WINAPI *where)(HANDLE, POINT *) = from_dll(L"shell32.dll", "DragQueryPoint"); int n = q((HANDLE)w, 0xFFFFFFFF, 0, 0), row = -2; WCHAR dir[PATHS];
         if (where && where((HANDLE)w, &pt) && tree) row = row_under(pt.x, pt.y); if (row > -2) row_folder(row, dir);
@@ -1296,7 +1315,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
     if (testing) {
         if (m == WM_APP + 8) return key_down((int)w, (int)l);
         if (m == WM_APP + 9) { run_command((int)w); return 1; }
-        if (m == WM_APP + 10) switch (w) { case 0: return D ? D->cur[0].p.l : -1; case 1: return D ? D->cur[0].p.c : -1; case 2: return D ? D->nL : -1; case 3: return nDocs; case 4: return D ? D->nCur : 0; case 5: return D ? dirty(D) : 0; case 6: return nHits; case 7: return searching; case 8: return nFound; case 9: return nRows; case 10: return focusAt; case 11: return D ? D->lang : -1; case 12: return nPicks; case 13: return nTerms; case 14: return (int)(D ? D->sy / lh : 0); case 15: return autoSave; case 16: return treeEdit; case 17: return treeAt; case 18: return setOn; case 19: return D ? D->gone : 0; case 20: return sideTop; case 21: return listener ? srvPort : 0; case 22: return phpTerm ? phpPort : 0; case 23: return setSection; case 25: return pvReady; case 27: return newAt; case 28: return newOn; case 29: return fbOn; case 30: return fbState; case 31: return upState; case 32: return upShare; case 26: return MAKELONG(pvArea.right - pvArea.left, pvArea.bottom - pvArea.top); case 24: return pointer_for((int)l & 0xFF, (int)l >> 8); }
+        if (m == WM_APP + 10) switch (w) { case 0: return D ? D->cur[0].p.l : -1; case 1: return D ? D->cur[0].p.c : -1; case 2: return D ? D->nL : -1; case 3: return nDocs; case 4: return D ? D->nCur : 0; case 5: return D ? dirty(D) : 0; case 6: return nHits; case 7: return searching; case 8: return nFound; case 9: return nRows; case 10: return focusAt; case 11: return D ? D->lang : -1; case 12: return nPicks; case 13: return nTerms; case 14: return (int)(D ? D->sy / lh : 0); case 15: return autoSave; case 16: return treeEdit; case 17: return treeAt; case 18: return setOn; case 19: return D ? D->gone : 0; case 20: return sideTop; case 21: return listener ? srvPort : 0; case 22: return phpTerm ? phpPort : 0; case 23: return setSection; case 25: return pvReady; case 27: return newAt; case 28: return newOn; case 29: return fbOn; case 30: return fbState; case 31: return upState; case 32: return upShare; case 33: return site_port(); case 26: return MAKELONG(pvArea.right - pvArea.left, pvArea.bottom - pvArea.top); case 24: return pointer_for((int)l & 0xFF, (int)l >> 8); }
         if (m == WM_APP + 11) for (i = nZones - 1; i >= 0; i--) if (zones[i].id == (int)w && zones[i].arg == (int)l) return MAKELONG((zones[i].r.left + zones[i].r.right) / 2, (zones[i].r.top + zones[i].r.bottom) / 2);
     }
     return DefWindowProcW(h, m, w, l);

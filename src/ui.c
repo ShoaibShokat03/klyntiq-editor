@@ -355,16 +355,17 @@ static void draw_search(int x, int y, int w, int h)
 }
 
 /* ---------- start or stop the server, and its port ---------- */
-static int server_w(int room) { return room < S(300) ? S(30) : (room < S(460) ? S(28) : S(66)) + S(72) + (server_on() ? S(34) : 0); }
+static int server_w(int room) { return room < S(300) ? S(30) : (room < S(460) ? S(28) : S(66)) + S(72) + ((D && D->lang == N_LANGS - 1 ? site_port() : server_on()) ? S(34) : 0); }
 static void draw_server(int x, int y, int room)
 {
-    int on = server_on(), h = S(26), a = room < S(460) ? S(28) : S(66), ox, ov, whole = room >= S(300); WCHAR s[12]; COLORREF tone = on ? RGB(244,135,113) : RGB(137,209,133);
-    if (!whole) { icon_button(x, y, h, on ? G_STOP : 0xE774, Z_CMD, on ? C_STOPSERVE : C_SERVE, on ? L"Stop the HTTP server" : L"Start the HTTP server and open this in the browser (Ctrl+F5)", 0, F_ICON); return; }
+    int site = D && D->lang == N_LANGS - 1, on = site ? site_port() : server_on(), stop = site ? C_STOP : C_STOPSERVE, h = S(26), a = room < S(460) ? S(28) : S(66), ox, ov, whole = room >= S(300); const WCHAR *start = site ? L"Start the website (F5) and open it in the browser" : L"Start the HTTP server and open this in the browser (Ctrl+F5)", *end = site ? L"Stop the website (Shift+F5)" : L"Stop the HTTP server"; WCHAR s[12]; COLORREF tone = on ? RGB(244,135,113) : RGB(137,209,133);
+    if (!whole) { icon_button(x, y, h, on ? G_STOP : 0xE774, Z_CMD, on ? stop : C_SERVE, on ? end : start, 0, F_ICON); return; }
     if (on) { icon_button(x, y, h, G_OUT, Z_CMD, C_SERVE, L"Open in the browser (Ctrl+F5)", 0, F_ICON); x += S(34); }
     soft(x, y, a + S(72), h, S(6), C_GROUP, 255);
-    ov = zone(x, y, a, h, Z_CMD, on ? C_STOPSERVE : C_SERVE); tip(on ? L"Stop the HTTP server" : L"Start the HTTP server and open this in the browser (Ctrl+F5)"); if (ov) soft(x + S(2), y + S(2), a - S(4), h - S(4), S(4), C_WHITE, 28);
+    ov = zone(x, y, a, h, Z_CMD, on ? stop : C_SERVE); tip(on ? end : start); if (ov) soft(x + S(2), y + S(2), a - S(4), h - S(4), S(4), C_WHITE, 28);
     shape(icon_path(on ? G_STOP : 0xE774), tone, x + S(6), y + (h - S(16)) / 2, S(16)); if (a > S(30)) text(F_UI, C_WHITE, x + S(27), y, a - S(27), h, on ? L"Stop" : L"Start", -1, 0);
-    ox = x + a; box(ox, y + S(6), 1, h - S(12), RGB(88,88,92)); portR = rc(ox, y, S(72), h); ov = zone(ox, y, S(72), h, Z_CMD, C_PORTS); tip(L"Port of the HTTP server. Click to choose another one"); if (ov || portOpen) soft(ox + S(2), y + S(2), S(72) - S(4), h - S(4), S(4), C_WHITE, 28);
+    ox = x + a; box(ox, y + S(6), 1, h - S(12), RGB(88,88,92)); if (site) { if (on) shape("D 12 12 5", RGB(115,201,145), ox + S(7), y + (h - S(12)) / 2, S(12)); _snwprintf(s, 12, L"%d", on ? on : 8080); text(F_UI, on ? C_WHITE : C_TEXT, ox + S(on ? 23 : 18), y, S(46), h, s, -1, 0); return; }      /* the website chooses its own port */
+    portR = rc(ox, y, S(72), h); ov = zone(ox, y, S(72), h, Z_CMD, C_PORTS); tip(L"Port of the HTTP server. Click to choose another one"); if (ov || portOpen) soft(ox + S(2), y + S(2), S(72) - S(4), h - S(4), S(4), C_WHITE, 28);
     if (on) shape("D 12 12 5", RGB(115,201,145), ox + S(5), y + (h - S(12)) / 2, S(12)); _snwprintf(s, 12, L"%d", server_port()); text(F_UI, on ? C_WHITE : C_TEXT, ox + S(on ? 18 : 12), y, S(42), h, s, -1, 0); glyph(F_TINY, C_DIM, ox + S(54), y, S(14), h, 0xE70D);
 }
 

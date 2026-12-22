@@ -8,7 +8,7 @@
 typedef struct { WCHAR c; COLORREF f, b; } Cell;
 typedef struct { Cell *c; int n; } Old;
 typedef struct {
-    int id, isRun, cols, rows, cx, cy, wrap, bold, inverse, hide, view, top, bot; volatile LONG closing;
+    int id, isRun, site, siteAt, sitePort, siteNew, cols, rows, cx, cy, wrap, bold, inverse, hide, view, top, bot; volatile LONG closing;
     void *pc; HANDLE in, out, proc;
     Cell *g; COLORREF f, b; Old old[OLD_LINES]; int nOld, firstOld; LONG dropped;
     int state, arg[16], nArg, mark, nPend; BYTE pend[4];
@@ -169,10 +169,26 @@ static void do_code(Term *t, WCHAR c)
     }
 }
 
+/* a website started with F5 (Asaan) says "ready: http://localhost:8080". It is read as it is printed, so a small or hidden terminal does not matter. */
+static void site_char(Term *t, WCHAR c)
+{
+    static const WCHAR key[] = L"ready: http://localhost:"; int n = lstrlenW(key);
+    if (t->siteAt < n) { if (c < ' ') return; t->siteAt = c == key[t->siteAt] ? t->siteAt + 1 : c == 'r'; t->sitePort = 0; return; }
+    if (digit(c) && t->sitePort < 65536) { t->sitePort = t->sitePort * 10 + c - '0'; return; }
+    if (t->sitePort > 0 && t->sitePort < 65536) { t->site = t->sitePort; t->siteNew = 1; } t->siteAt = 0;
+}
+static int site_port(void) { int i; for (i = nTerms - 1; i >= 0; i--) if (terms[i]->isRun && terms[i]->site) return terms[i]->site; return 0; }
+static int site_ready(Term *t)                  /* 1 once, when the address was printed. When the prompt is back, the website has ended */
+{
+    int w = t->cols, l = t->cy; Cell *r; if (t->siteNew) { t->siteNew = 0; return 1; } if (!t->site || !t->cx || t->g[t->cy * w + t->cx - (t->wrap ? 0 : 1)].c != '>') return 0;
+    while (l && t->g[l * w - 1].c != ' ') l--; r = t->g + l * w; if (letter(r[0].c) && r[1].c == ':' && r[2].c == '\\') { t->site = t->siteAt = 0; t->isRun = 1; } return 0;
+}
+
 static void term_char(Term *t, WCHAR c)             /* state: 0 text, 1 after ESC, 2 in ESC [, 3 in ESC ], 4 ESC inside that, 5 one more char */
 {
     switch (t->state) {
     case 0:
+        if (t->isRun == 2 && c != 27) site_char(t, c);
         if (c == 27) t->state = 1; else if (c == '\r') { t->cx = 0; t->wrap = 0; } else if (c == '\n') { term_down(t); t->wrap = 0; }
         else if (c == 8) { if (t->cx) t->cx--; t->wrap = 0; } else if (c == 9) { t->cx = within((t->cx / 8 + 1) * 8, 0, t->cols - 1); } else if (c >= ' ' && c != 127) put_char(t, c);
         return;

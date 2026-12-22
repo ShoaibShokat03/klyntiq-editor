@@ -7,7 +7,7 @@ static const COLORREF ink[K_COUNT] = { RGB(212,212,212), RGB(86,156,214), RGB(19
 
 enum { HASH = 1, SLASH = 2, BLOCK = 4, TICK = 8, TRIPLE = 16, DOLLAR = 32, NOCASE = 64, PREPROC = 128, REGEX = 256, DASH = 512, VERB = 1024, NOBACK = 2048, BRACES = 4096, ONEQUOTE = 8192, HOLES = 16384 };
 enum { M_CODE, M_HTML, M_XML, M_CSS, M_JSON, M_MARK, M_KEY, M_PLAIN };
-typedef struct { const WCHAR *name, *ext; int mode, flags; const WCHAR *words, *flow, *rem; } Lang;
+typedef struct { const WCHAR *name, *ext; int mode, flags; const WCHAR *words, *flow, *rem, *names, *dbNames; } Lang;      /* names: ready-made functions, only for suggestions */
 
 #define JSW L"const let var function class extends implements interface type enum new this super true false null undefined typeof instanceof in of void delete async static get set public private protected readonly abstract declare namespace as is keyof number string boolean any unknown never object symbol"
 #define FLOW L"if else for while do switch case default break continue return try catch finally throw await yield import export from goto foreach"
@@ -37,7 +37,8 @@ static const Lang langs[] = {
     { L"YAML", L"yml yaml", M_KEY, HASH, L"true false null yes no", L"", L"#" },
     { L"INI", L"ini toml env conf cfg properties gitignore editorconfig", M_KEY, HASH, L"true false", L"", L"#" },
     { L"Markdown", L"md markdown", M_MARK, 0, L"", L"", 0 },
-    { L"Asaan", L"an", M_CODE, SLASH|BLOCK|TRIPLE|BRACES|HOLES, L"let var fn class interface enum extends implements override private secret this super true false null async server page view api table theme style state computed watch allow fails test int float decimal bool string bytes", L"if else for while in match break continue return try catch fail await import from export", L"//" },      /* new languages go to the end: the session file keeps their numbers */
+    { L"Asaan", L"an", M_CODE, SLASH|BLOCK|TRIPLE|BRACES|HOLES, L"let var fn class interface enum extends implements override private secret this super true false null async server page view api table of theme style state computed watch allow public fails test GET POST PUT PATCH DELETE int float decimal bool string bytes", L"if else for while in match break continue return try catch fail await import from export", L"//",
+        L"heading text title link raw goTo print expect html sql PublicError db.all db.one db.insert db.run", L"all one insert run" },      /* new languages go to the end: the session file keeps their numbers */
 };
 #define N_LANGS (sizeof langs / sizeof *langs)
 
@@ -107,7 +108,28 @@ static int in_text(int lang, const WCHAR *t, int i, int n, BYTE *o)      /* one 
     o[i] = K_STR; return i + 1;
 }
 
-/* code. mode: 0 normal, 1 in a block comment, 2 `...`, 3 and 4 triple quotes, 5 C# @"...". Stops at `stop` if given. */
+/* one step inside html"..." (kind 6) or sql"..." (kind 7). in: 0 between tags, 1 comment, 2 inside a tag, 3 and 4 a value in quotes there */
+static int rich_text(int lang, int kind, int *in, const WCHAR *t, int i, int n, BYTE *o)
+{
+    int s = i, k; if (t[i] == '\\' || (t[i] == '{' && hole_end(t, i + 1, n) >= 0)) return in_text(lang, t, i, n, o);
+    if (kind == 7) {
+        if (letter(t[i])) { while (i < n && is_word(t[i])) i++; for (k = 0; k < (int)N_LANGS && lstrcmpW(langs[k].name, L"SQL"); k++) ; paint(o, s, i, word_kind(k, t + s, i - s) ? K_WORD : K_STR); return i; }
+        if (digit(t[i])) { while (i < n && (digit(t[i]) || t[i] == '.')) i++; paint(o, s, i, K_NUM); return i; }
+    } else if (*in == 1 || (!*in && at_text(t, n, i, L"<!--"))) { *in = 1; if (at_text(t, n, i, L"-->")) { paint(o, i, i + 3, K_REM); *in = 0; return i + 3; } o[i] = K_REM; return i + 1; }
+    else if (!*in && t[i] == '<' && i + 1 < n && (letter(t[i + 1]) || t[i + 1] == '/' || t[i + 1] == '!')) { i += 2; while (i < n && (is_word(t[i]) || t[i] == '-')) i++; paint(o, s, i, K_TAG); *in = 2; return i; }
+    else if (*in == 2) {
+        if (t[i] == '>') { o[i] = K_TAG; *in = 0; return i + 1; } if (t[i] == '"' || t[i] == '\'') *in = t[i] == '"' ? 3 : 4;
+        else if (letter(t[i])) { while (i < n && (is_word(t[i]) || t[i] == '-' || t[i] == ':')) i++; paint(o, s, i, K_ATTR); return i; }
+    } else if (*in > 2 && t[i] == (*in == 3 ? '"' : '\'')) *in = 2;
+    o[i] = K_STR; return i + 1;
+}
+static int text_kind(const WCHAR *t, int i)     /* the word before the quote at i: html"...", sql"...", sql.postgres"..." */
+{
+    int s = i, n; while (s && is_word(t[s - 1])) s--; n = i - s;
+    return n == 4 && !wcsncmp(t + s, L"html", 4) ? 6 : n && list_has(L"sql postgres mysql sqlite", t + s, n, 0) ? 7 : 3;
+}
+
+/* code. mode: 0 normal, 1 in a block comment, 2 `...`, 3 and 4 triple quotes, 5 C# @"...", 6 and 7 Asaan html""" and sql""" with the place in the page in the bits above. Stops at `stop` if given. */
 static int code(int lang, int *mode, const WCHAR *t, int i, int n, BYTE *o, const WCHAR *stop)
 {
     int f = langs[lang].flags, s; WCHAR last = 0;
@@ -116,6 +138,7 @@ static int code(int lang, int *mode, const WCHAR *t, int i, int n, BYTE *o, cons
         if (stop && *mode < 2 && at_text(t, n, i, stop)) return i;
         if (*mode == 1) { while (i < n && !(t[i] == '*' && i + 1 < n && t[i + 1] == '/')) i++; if (i < n) { i += 2; *mode = 0; } paint(o, s, i, K_REM); continue; }
         if (*mode == 2) { while (i < n && t[i] != '`') i += t[i] == '\\' ? 2 : 1; if (i > n) i = n; if (i < n) { i++; *mode = 0; } paint(o, s, i, K_STR); last = '"'; continue; }
+        if ((*mode & 15) > 5) { int kind = *mode & 15, in = *mode >> 4; while (i < n && !at_text(t, n, i, L"\"\"\"")) i = rich_text(lang, kind, &in, t, i, n, o); *mode = kind | in << 4; if (i < n) { paint(o, i, i + 3, K_STR); i += 3; *mode = 0; } last = '"'; continue; }
         if (*mode == 3 || *mode == 4) { WCHAR q = *mode == 3 ? '"' : '\''; while (i < n && !(t[i] == q && i + 2 < n && t[i + 1] == q && t[i + 2] == q)) if (f & HOLES) s = i = in_text(lang, t, i, n, o); else i++; if (i < n) { i += 3; *mode = 0; } paint(o, s, i, K_STR); last = '"'; continue; }
         if (*mode == 5) { while (i < n) { if (t[i] == '"') { if (i + 1 < n && t[i + 1] == '"') i++; else { i++; *mode = 0; break; } } i++; } if (i > n) i = n; paint(o, s, i, K_STR); last = '"'; continue; }
         if (c == ' ' || c == '\t') { o[i++] = K_TEXT; continue; }
@@ -132,9 +155,9 @@ static int code(int lang, int *mode, const WCHAR *t, int i, int n, BYTE *o, cons
             c = '"'; s = i;
         }
         if (c == '"' || c == '\'') {
-            if ((f & TRIPLE) && i + 2 < n && t[i + 1] == c && t[i + 2] == c) { *mode = c == '"' ? 3 : 4; paint(o, i, i + 3, K_STR); i += 3; continue; }
+            if ((f & TRIPLE) && i + 2 < n && t[i + 1] == c && t[i + 2] == c) { *mode = c != '"' ? 4 : f & HOLES ? text_kind(t, i) : 3; paint(o, i, i + 3, K_STR); i += 3; continue; }
             if (c == '\'' && (f & ONEQUOTE) && !(i + 2 < n && (t[i + 1] == '\\' || t[i + 2] == '\''))) { o[i++] = K_TEXT; continue; }      /* Rust lifetime */
-            o[i++] = K_STR;
+            { int kind = f & HOLES ? text_kind(t, i) : 3, in = 0; o[i++] = K_STR; if (kind > 5) while (i < n && t[i] != c) i = rich_text(lang, kind, &in, t, i, n, o); }
             while (i < n && t[i] != c) {
                 if (f & HOLES) { i = in_text(lang, t, i, n, o); continue; }
                 if (t[i] == '\\' && !(f & NOBACK) && i + 1 < n) { o[i] = o[i + 1] = K_ESC; i += 2; } else o[i++] = K_STR;
