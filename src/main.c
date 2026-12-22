@@ -25,7 +25,8 @@ static ReplaceFile_t pReplaceFile; static HWND wnd;
 enum { C_NONE, C_NEW, C_OPEN, C_OPENDIR, C_CLOSEDIR, C_SAVE, C_SAVEAS, C_SAVEALL, C_CLOSETAB, C_CLOSEALL, C_REOPEN, C_EXIT, C_UNDO, C_REDO, C_CUT, C_COPY, C_PASTE, C_FIND, C_REPLACE, C_FINDFILES, C_REPLFILES,
     C_COMMENT, C_FORMAT, C_ALL, C_ADDNEXT, C_ADDALL, C_ADDUP, C_ADDDOWN, C_COPYUP, C_COPYDOWN, C_MOVEUP, C_MOVEDOWN, C_DELLINE, C_PICKLINE, C_BRACKET, C_INDENT, C_OUTDENT, C_BELOW, C_ABOVE, C_UPPER, C_LOWER, C_TRIM,
     C_PALETTE, C_VIEWFILES, C_VIEWSEARCH, C_SIDEBAR, C_PANEL, C_TERMINAL, C_MINIMAP, C_BIGGER, C_SMALLER, C_NORMAL, C_QUICK, C_GOTO, C_NEXTTAB, C_PREVTAB, C_NEXT, C_PREV, C_RUN, C_STOP, C_NEWTERM, C_LANG, C_KEYS, C_ABOUT, C_UNINSTALL,
-    C_NEWHERE, C_NEWDIR, C_REFRESH, C_COLLAPSE, C_RENAME, C_DELETE, C_REVEAL, C_COPYPATH, C_SETTINGS, C_MORE, C_CLOSEOTHERS, C_TERMHERE, C_SUGGEST, C_AUTOSAVE, C_DUPLICATE, C_COPYREL, C_SERVE, C_STOPSERVE, C_PORTS, C_PREVIEW, C_NEWPROJ };
+    C_NEWHERE, C_NEWDIR, C_REFRESH, C_COLLAPSE, C_RENAME, C_DELETE, C_REVEAL, C_COPYPATH, C_SETTINGS, C_MORE, C_CLOSEOTHERS, C_TERMHERE, C_SUGGEST, C_AUTOSAVE, C_DUPLICATE, C_COPYREL, C_SERVE, C_STOPSERVE, C_PORTS, C_PREVIEW, C_NEWPROJ, C_FEEDBACK };
+#define VERSION L"1.0"
 
 #include "buffer.c"
 #include "lang.c"
@@ -54,7 +55,7 @@ static const Command commands[] = {
     { C_RUN, L"Run This File", L"F5", VK_F5, 0, 1 }, { C_STOP, L"Stop", L"Shift+F5", VK_F5, SHIFT }, { C_NEWTERM, L"New Terminal", L"Ctrl+Shift+`", VK_OEM_3, CTRL | SHIFT }, { C_LANG, L"Change Language...", L"Ctrl+K M", 'M', AFTERK, 1 },
     { C_SERVE, L"Open with HTTP Server", L"Ctrl+F5", VK_F5, CTRL }, { C_STOPSERVE, L"Stop HTTP Server", L"", 0, 0 }, { C_PORTS, L"Change Server Port...", L"", 0, 0 }, { C_PREVIEW, L"Live Preview to the Side", L"Ctrl+Shift+V", 'V', CTRL | SHIFT },
     { C_REVEAL, L"Show in Windows Explorer", L"", 0, 0 }, { C_COPYPATH, L"Copy Path", L"Shift+Alt+C", 'C', SHIFT | ALT }, { C_COPYREL, L"Copy Relative Path", L"", 0, 0 }, { C_RENAME, L"Rename...", L"F2", 0, 0 }, { C_DUPLICATE, L"Duplicate", L"", 0, 0 }, { C_DELETE, L"Delete", L"Del", 0, 0 }, { C_TERMHERE, L"Open in Terminal", L"", 0, 0 }, { C_NEWHERE, L"New File in Project...", L"", 0, 0 }, { C_NEWDIR, L"New Folder in Project...", L"", 0, 0 }, { C_REFRESH, L"Refresh Explorer", L"", 0, 0 }, { C_COLLAPSE, L"Collapse Folders in Explorer", L"", 0, 0 },
-    { C_SETTINGS, L"Settings", L"Ctrl+,", VK_OEM_COMMA, CTRL }, { C_KEYS, L"Keyboard Shortcuts", L"Ctrl+K Ctrl+S", 'S', CTRL | AFTERK }, { C_ABOUT, L"About Klyntiq", L"", 0, 0 }, { C_UNINSTALL, L"Uninstall Klyntiq...", L"", 0, 0 },
+    { C_SETTINGS, L"Settings", L"Ctrl+,", VK_OEM_COMMA, CTRL }, { C_KEYS, L"Keyboard Shortcuts", L"Ctrl+K Ctrl+S", 'S', CTRL | AFTERK }, { C_FEEDBACK, L"Send Feedback...", L"", 0, 0 }, { C_ABOUT, L"About Klyntiq", L"", 0, 0 }, { C_UNINSTALL, L"Uninstall Klyntiq...", L"", 0, 0 },
     /* second keys for the same thing, not shown in lists */
     { C_REDO, 0, 0, 'Z', CTRL | SHIFT, 1 }, { C_PALETTE, 0, 0, VK_F1, 0 }, { C_CLOSETAB, 0, 0, VK_F4, CTRL, 1 }, { C_NEXTTAB, 0, 0, VK_NEXT, CTRL, 1 }, { C_PREVTAB, 0, 0, VK_PRIOR, CTRL, 1 }, { C_BIGGER, 0, 0, VK_ADD, CTRL }, { C_SMALLER, 0, 0, VK_SUBTRACT, CTRL }, { C_NORMAL, 0, 0, VK_NUMPAD0, CTRL },
     { C_COPY, 0, 0, VK_INSERT, CTRL, 1 }, { C_PASTE, 0, 0, VK_INSERT, SHIFT, 1 }, { C_CUT, 0, 0, VK_DELETE, SHIFT, 1 }, { C_COMMENT, 0, 0, 'C', CTRL | AFTERK, 1 }, { C_COMMENT, 0, 0, 'U', CTRL | AFTERK, 1 }, { 0 } };
@@ -64,7 +65,7 @@ static const int menus[8][24] = {
     { C_UNDO, C_REDO, 0, C_CUT, C_COPY, C_PASTE, 0, C_FIND, C_REPLACE, 0, C_FINDFILES, C_REPLFILES, 0, C_COMMENT, C_FORMAT, C_TRIM, -1 },
     { C_ALL, C_PICKLINE, 0, C_COPYUP, C_COPYDOWN, C_MOVEUP, C_MOVEDOWN, C_DELLINE, 0, C_ADDUP, C_ADDDOWN, C_ADDNEXT, C_ADDALL, -1 },
     { C_PALETTE, 0, C_VIEWFILES, C_VIEWSEARCH, C_TERMINAL, 0, C_SIDEBAR, C_PANEL, C_MINIMAP, C_PREVIEW, 0, C_BIGGER, C_SMALLER, C_NORMAL, 0, C_LANG, -1 },
-    { C_QUICK, C_GOTO, C_BRACKET, 0, C_NEXTTAB, C_PREVTAB, 0, C_NEXT, C_PREV, -1 }, { C_RUN, C_STOP, 0, C_SERVE, C_STOPSERVE, C_PORTS, -1 }, { C_NEWTERM, C_TERMINAL, C_STOP, -1 }, { C_KEYS, C_PALETTE, 0, C_ABOUT, C_UNINSTALL, -1 } };
+    { C_QUICK, C_GOTO, C_BRACKET, 0, C_NEXTTAB, C_PREVTAB, 0, C_NEXT, C_PREV, -1 }, { C_RUN, C_STOP, 0, C_SERVE, C_STOPSERVE, C_PORTS, -1 }, { C_NEWTERM, C_TERMINAL, C_STOP, -1 }, { C_KEYS, C_PALETTE, 0, C_FEEDBACK, 0, C_ABOUT, C_UNINSTALL, -1 } };
 
 enum { T_BLINK = 1, T_GLIDE, T_IDLE, T_TREE, T_TIP, T_SEARCH, T_DRAG, T_URL, T_PV };
 enum { DR_NONE, DR_TEXT, DR_SPLIT, DR_PANEL, DR_VBAR, DR_HBAR, DR_MAP, DR_FIELD, DR_TERM, DR_TAB, DR_SBAR, DR_TBAR, DR_ROW, DR_PV };
@@ -76,6 +77,7 @@ static WCHAR high;
 static void run_command(int c);
 static void suggest(int force);
 static void saved_file(const WCHAR *p);
+static void fb_open(void), fb_close(void); enum { WM_FEEDBACK = WM_APP + 22 };
 static void run_command(int c), port_note(int port, WCHAR *out, int *busy), change_port(int port), menu_icon(HMENU m, int code), menu_look(HMENU m, int code, int kind), open_quick(int how, const WCHAR *start); static int show_menu(HMENU m, int x, int y);
 static int mods_now(void);
 static void make_dirs(const WCHAR *dir);
@@ -120,7 +122,7 @@ static void pick_row(int i) { int vis = (sideList.bottom - sideList.top) / S(22)
 
 static void activate(Doc *d)
 {
-    int i, x = 0; sugOn = 0; setOn = 0; newOn = 0; D = d; maxW = 0;
+    int i, x = 0; sugOn = 0; setOn = 0; newOn = 0; fb_close(); D = d; maxW = 0;
     if (!d) { findOn = 0; redraw(); return; }
     for (i = 0; i < nDocs && docs[i] != d; i++) x += tab_w(docs[i]);
     if (tabBar.right) { int w = tabBar.right - tabBar.left, t = tab_w(d); if (x < tabX) tabX = x; else if (x + t > tabX + w) tabX = x + t - w; }
@@ -678,7 +680,7 @@ static void run_file(void)
     _snwprintf(c, 4000, L"cmd.exe /s /k \"%s\"", q); c[3999] = 0; _snwprintf(title, 80, L"Run: %.60s", leaf(p)); open_terminal(c, dir, title, 1);
 }
 
-static const WCHAR about[] = L"Klyntiq\n\nA small, fast code editor written in C.\nNothing is sent anywhere: it never uses the internet.";
+static const WCHAR about[] = L"Klyntiq\n\nA small, fast code editor written in C.\nIt sends nothing by itself. Only what you write in Send Feedback is sent, when you press Send.";
 static void show_keys(void)
 {
     WCHAR *t = calloc(8000, 2); int i, n = 0; Doc *d; n += _snwprintf(t, 200, L"Klyntiq keyboard shortcuts\n\n");
@@ -745,7 +747,7 @@ static int show_menu(HMENU m, int x, int y)                 /* gives what was pi
 }
 static int command_icon(int c)
 {
-    static const int a[][2] = { { C_NEWPROJ, G_PROJECT }, { C_NEW, 0xE7C3 }, { C_NEWHERE, 0xE7C3 }, { C_NEWDIR, 0xE8F4 }, { C_OPEN, 0xE8E5 }, { C_OPENDIR, 0xE8B7 }, { C_SAVE, G_SAVE }, { C_SAVEAS, G_SAVE }, { C_SAVEALL, G_SAVE }, { C_CLOSETAB, 0xE8BB }, { C_SETTINGS, 0xE713 }, { C_UNDO, G_UNDO }, { C_REDO, G_REDO }, { C_CUT, G_CUT }, { C_COPY, G_COPY }, { C_PASTE, G_PASTE },
+    static const int a[][2] = { { C_FEEDBACK, G_CHAT }, { C_NEWPROJ, G_PROJECT }, { C_NEW, 0xE7C3 }, { C_NEWHERE, 0xE7C3 }, { C_NEWDIR, 0xE8F4 }, { C_OPEN, 0xE8E5 }, { C_OPENDIR, 0xE8B7 }, { C_SAVE, G_SAVE }, { C_SAVEAS, G_SAVE }, { C_SAVEALL, G_SAVE }, { C_CLOSETAB, 0xE8BB }, { C_SETTINGS, 0xE713 }, { C_UNDO, G_UNDO }, { C_REDO, G_REDO }, { C_CUT, G_CUT }, { C_COPY, G_COPY }, { C_PASTE, G_PASTE },
         { C_FIND, 0xE721 }, { C_FINDFILES, 0xE721 }, { C_REPLACE, 0xE8AB }, { C_REPLFILES, 0xE8AB }, { C_FORMAT, G_LINES }, { C_COMMENT, G_NOTE }, { C_PALETTE, G_LINES }, { C_VIEWFILES, 0xE8A5 }, { C_VIEWSEARCH, 0xE721 }, { C_TERMINAL, 0xE756 }, { C_NEWTERM, 0xE710 }, { C_TERMHERE, 0xE756 }, { C_QUICK, 0xE721 }, { C_BIGGER, 0xE710 }, { C_SMALLER, 0xE738 },
         { C_RUN, 0xE768 }, { C_STOP, G_STOP }, { C_SERVE, 0xE774 }, { C_STOPSERVE, G_STOP }, { C_PREVIEW, G_SIDE }, { C_DUPLICATE, G_COPY }, { C_RENAME, 0xE70F }, { C_DELETE, G_BIN }, { C_REVEAL, 0xE8B7 }, { C_REFRESH, 0xE72C }, { C_KEYS, 0xE765 }, { C_ABOUT, 0xE946 }, { C_UNINSTALL, G_BIN }, { C_NEXT, 0xE74B }, { C_PREV, 0xE74A }, { C_MOVEUP, 0xE74A }, { C_MOVEDOWN, 0xE74B }, { 0, 0 } };
     int i; for (i = 0; a[i][0]; i++) if (a[i][0] == c) return a[i][1]; return 0;
@@ -778,6 +780,7 @@ static void run_command(int c)
     static WCHAR many[16000]; WCHAR p[PATHS + 20]; int i;
     if (treeEdit && focusAt == AT_FIELD && (c == C_UNDO || c == C_REDO)) return;
     if (c != C_COPY && c != C_PASTE && c != C_CUT && c != C_ALL && treeEdit) leave_name();
+    if (fbOn && c && c != C_FEEDBACK && c != C_EXIT) { fb_close(); if (c == C_CLOSETAB) return; }
     if (setOn && c != C_SETTINGS && c != C_AUTOSAVE && c != C_MINIMAP && c != C_BIGGER && c != C_SMALLER && c != C_NORMAL && c != C_ABOUT && c != C_UNINSTALL && c != C_STOPSERVE && c != C_PORTS && c != C_EXIT) { setOn = 0; focusAt = D ? AT_TEXT : AT_NONE; redraw(); if (c == C_CLOSETAB) return; }
     if (newOn && c != C_NEWPROJ && c != C_COPY && c != C_PASTE && c != C_CUT && c != C_ALL && c != C_UNDO && c != C_REDO && c != C_EXIT) { new_close(); if (c == C_CLOSETAB) return; }
     if (focusAt == AT_TREE && (c == C_CUT || c == C_COPY)) { clip_row(c == C_CUT); return; }
@@ -871,6 +874,7 @@ static void run_command(int c)
     case C_RUN: run_file(); break;
     case C_STOP: stop_run(); break;
     case C_KEYS: show_keys(); break;
+    case C_FEEDBACK: if (fbOn) fb_close(); else fb_open(); break;
     case C_ABOUT: MessageBoxW(wnd, about, L"About Klyntiq", MB_ICONINFORMATION); break;
     case C_UNINSTALL: join(p, exeDir, L"Uninstall.exe"); if (is_file(p)) { shell_open(0, p, 0); break; } join(p, exeDir, L"uninstall.bat"); if (!is_file(p)) say(L"uninstall.bat was not found next to Klyntiq.exe."); else if (MessageBoxW(wnd, L"Remove Klyntiq and its shortcuts?\n\nYour projects, settings and unsaved text stay where they are.", L"Uninstall Klyntiq", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES) { shell_open(0, p, 0); PostMessageW(wnd, WM_CLOSE, 0, 0); } break;
     case C_NEWHERE: edit_name(1); break;
@@ -890,6 +894,7 @@ static void run_command(int c)
 static Doc *open_file(const WCHAR *path, int look);
 #include "templates.c"
 #include "settings.c"
+#include "feedback.c"
 
 /* ---------- keys ---------- */
 static void field_changed(int i)
@@ -966,6 +971,7 @@ static int key_down(int vk, int mods)
     if (!k && vk == 'K' && mods == CTRL && focusAt != AT_TERM) { afterK = 1; say(L"Ctrl+K was pressed. Waiting for the second key..."); return 1; }
     if (k) { afterK = 0; noteUntil = 0; for (i = 0; commands[i].id; i++) if (commands[i].vk == vk && commands[i].mods == (mods | AFTERK)) { run_command(commands[i].id); return 1; } say(L"There is no command for those keys."); return 1; }
     if (vk == VK_ESCAPE && drag == DR_ROW) { drag = rowMoving = 0; dropRow = -2; ReleaseCapture(); redraw(); return 1; }
+    if (fbOn && !ctrl && !alt) { if (vk == VK_ESCAPE) fb_close(); else if (fbState != FB_SENT) SetFocus(fbEdit[0]); return 1; }
     if (setOn && !ctrl && !alt && vk != VK_F5) return settings_key(vk);
     if (newOn && focusAt != AT_FIELD && !ctrl && !alt) return new_key(vk, FD_NEWHOME);
     if (vk == VK_ESCAPE && quickOn && focusField != FD_QUICK) { close_quick(); return 1; }
@@ -998,7 +1004,7 @@ static int key_down(int vk, int mods)
 
 static void char_typed(WCHAR c)
 {
-    if (setOn || (newOn && focusAt != AT_FIELD)) return;
+    if (fbOn || setOn || (newOn && focusAt != AT_FIELD)) return;
     if (focusAt == AT_FIELD && focusField >= 0) {
         Field *f = fields + focusField; int i = focusField; show_caret();
         if (c == 8) { if (f->a != f->p) field_erase(f, f->a < f->p ? f->a : f->p, f->a < f->p ? f->p : f->a); else if (f->p) field_erase(f, f->p - (f->p > 1 && is_low(f->t[f->p - 1]) ? 2 : 1), f->p); field_changed(i); }
@@ -1073,6 +1079,7 @@ static void click(int x, int y, int mods)
     case Z_PVSPLIT: start_drag(DR_PV); break;
     case Z_PV: pv_click(z.arg); break;
     case Z_NEW: new_click(z.arg); break;
+    case Z_FEED: fb_click(z.arg); break;
     case Z_TAB: activate(docs[z.arg]); if (clicks == 2 && preview == D) preview = 0; focus_text(); start_drag(DR_TAB); break;
     case Z_TABX: close_doc(docs[z.arg]); break;
     case Z_TABS: if (clicks == 2) new_doc(); break;
@@ -1111,7 +1118,7 @@ static void click(int x, int y, int mods)
 static void right_click(int x, int y)
 {
     static const int inText[] = { C_CUT, C_COPY, C_PASTE, 0, C_RUN, C_SERVE, 0, C_COMMENT, C_FORMAT, C_ADDALL, 0, C_PALETTE, -1 }, onRow[] = { C_SERVE, C_PREVIEW, 0, C_NEWHERE, C_NEWDIR, 0, C_CUT, C_COPY, C_PASTE, C_DUPLICATE, 0, C_RENAME, C_DELETE, 0, C_COPYPATH, C_COPYREL, C_REVEAL, C_TERMHERE, -1 }, noRow[] = { C_SERVE, C_PREVIEW, 0, C_NEWHERE, C_NEWDIR, C_PASTE, 0, C_REVEAL, C_TERMHERE, C_REFRESH, -1 }, onTab[] = { C_CLOSETAB, C_CLOSEOTHERS, C_CLOSEALL, 0, C_SERVE, C_REVEAL, C_COPYPATH, -1 }, inTerm[] = { C_COPY, C_PASTE, 0, C_NEWTERM, -1 };
-    Zone *q = zone_at(x, y), z; int c = 0; WCHAR path[PATHS]; if (!q || quickOn || setOn || (newOn && q->id != Z_FIELD)) return; z = *q; if (treeEdit) { *path = 0; if (z.id == Z_ROW && z.arg < nRows) node_path(rows[z.arg], path); leave_name(); if (*path && (z.arg = find_row(path)) < 0) return; UpdateWindow(wnd); }
+    Zone *q = zone_at(x, y), z; int c = 0; WCHAR path[PATHS]; if (!q || quickOn || setOn || fbOn || (newOn && q->id != Z_FIELD)) return; z = *q; if (treeEdit) { *path = 0; if (z.id == Z_ROW && z.arg < nRows) node_path(rows[z.arg], path); leave_name(); if (*path && (z.arg = find_row(path)) < 0) return; UpdateWindow(wnd); }
     if (z.id == Z_TEXT) { Pos t = text_at(x, y); int i, in = 0; focus_text(); for (i = 0; i < D->nCur; i++) in |= has_sel(D->cur + i) && cmp(t, lo(D->cur + i)) >= 0 && cmp(t, hi(D->cur + i)) <= 0; if (!in) one_cur(D, t, t); redraw(); c = pop_menu(inText, x, y); }
     else if (z.id == Z_ROW || z.id == Z_ROOT || (z.id == Z_SIDELIST && view == V_FILES)) { pick_row(z.id == Z_ROW ? z.arg : -1); focusAt = AT_TREE; focusField = -1; redraw(); UpdateWindow(wnd); c = pop_menu(z.id == Z_ROW ? onRow : noRow, x, y); if (z.id != Z_ROW && c == C_REVEAL) {  shell_open(0, root, 0); return; } if (z.id != Z_ROW && c == C_TERMHERE) c = C_NEWTERM; }
     else if (z.id == Z_TAB || z.id == Z_TABX) { activate(docs[z.arg]); focus_text(); c = pop_menu(onTab, x, y); }
@@ -1122,6 +1129,7 @@ static void right_click(int x, int y)
 static void wheel(int x, int y, int d, int mods, int sideways)
 {
     static int rest; Zone *z = zone_at(x, y); int id = z ? z->id : 0, lines = 3, n; SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0); if (lines < 1 || lines > 30) lines = 3;
+    if (fbOn) return;
     if (newOn) { newTop -= d * S(60) / 120; redraw(); return; }
     if (setOn) { setTop -= setSection == S_KEYS ? d / 40 : d / 120; redraw(); return; }
     if (mods & CTRL) { zoom(codeSize + (d > 0 ? 1 : -1)); return; }
@@ -1238,7 +1246,10 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
         if (z->id != hot.id || z->arg != hot.arg || memcmp(&z->r, &hot.r, sizeof(RECT))) { hot = *z; tipOn = 0; if (hot.tip) SetTimer(h, T_TIP, 600, 0); redraw(); } return 0; }
     case WM_MOUSELEAVE: case WM_NCMOUSEMOVE: if (hot.id || tipOn || mouse.x != -1) { memset(&hot, 0, sizeof hot); mouse.x = mouse.y = -1; tipOn = 0; redraw(); } break;
     case WM_SETCURSOR: if (LOWORD(l) == HTCLIENT) { static const int shapes[] = { 32512, 32513, 32649, 32644, 32645 }; Zone *z; GetCursorPos(&pt); ScreenToClient(h, &pt); z = zone_at(pt.x, pt.y); SetCursor(LoadCursorW(0, (WCHAR *)(INT_PTR)shapes[drag == DR_SPLIT || drag == DR_PV ? 3 : drag == DR_PANEL ? 4 : drag == DR_TEXT || drag == DR_TERM || drag == DR_FIELD ? 1 : drag ? 0 : z ? pointer_for(z->id, z->arg) : 0])); return 1; } break;
-    case WM_APP + 21: if (setOn || newOn) pvHidden = 1; pv_place(); return 0;
+    case WM_FEEDBACK: if (!w) fb_done((const WCHAR *)l); else if (w == 1) fb_close(); else if (fbOn) fb_layout(); return 0;
+    case WM_CTLCOLOREDIT: case WM_CTLCOLORSTATIC: SetTextColor((HDC)w, C_TEXT); SetBkColor((HDC)w, C_INPUT); return (LRESULT)fbBrush;
+    case WM_SETFOCUS: if (fbOn && fbState != FB_SENT) SetFocus(fbEdit[0]); return 0;
+    case WM_APP + 21: if (setOn || newOn || fbOn) pvHidden = 1; pv_place(); return 0;
     case WM_MOVE: if (pvCtl) COM(pvCtl, 23, (void *))(pvCtl); break;
     case WM_APP + 20: say(L"This server uses http, not https. Open http://localhost:%d", srvPort); return 0;
     case WM_LBUTTONDOWN: if (stale) UpdateWindow(h); click(x, y, mods_now()); return 0;
@@ -1277,7 +1288,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
     if (testing) {
         if (m == WM_APP + 8) return key_down((int)w, (int)l);
         if (m == WM_APP + 9) { run_command((int)w); return 1; }
-        if (m == WM_APP + 10) switch (w) { case 0: return D ? D->cur[0].p.l : -1; case 1: return D ? D->cur[0].p.c : -1; case 2: return D ? D->nL : -1; case 3: return nDocs; case 4: return D ? D->nCur : 0; case 5: return D ? dirty(D) : 0; case 6: return nHits; case 7: return searching; case 8: return nFound; case 9: return nRows; case 10: return focusAt; case 11: return D ? D->lang : -1; case 12: return nPicks; case 13: return nTerms; case 14: return (int)(D ? D->sy / lh : 0); case 15: return autoSave; case 16: return treeEdit; case 17: return treeAt; case 18: return setOn; case 19: return D ? D->gone : 0; case 20: return sideTop; case 21: return listener ? srvPort : 0; case 22: return phpTerm ? phpPort : 0; case 23: return setSection; case 25: return pvReady; case 27: return newAt; case 28: return newOn; case 26: return MAKELONG(pvArea.right - pvArea.left, pvArea.bottom - pvArea.top); case 24: return pointer_for((int)l & 0xFF, (int)l >> 8); }
+        if (m == WM_APP + 10) switch (w) { case 0: return D ? D->cur[0].p.l : -1; case 1: return D ? D->cur[0].p.c : -1; case 2: return D ? D->nL : -1; case 3: return nDocs; case 4: return D ? D->nCur : 0; case 5: return D ? dirty(D) : 0; case 6: return nHits; case 7: return searching; case 8: return nFound; case 9: return nRows; case 10: return focusAt; case 11: return D ? D->lang : -1; case 12: return nPicks; case 13: return nTerms; case 14: return (int)(D ? D->sy / lh : 0); case 15: return autoSave; case 16: return treeEdit; case 17: return treeAt; case 18: return setOn; case 19: return D ? D->gone : 0; case 20: return sideTop; case 21: return listener ? srvPort : 0; case 22: return phpTerm ? phpPort : 0; case 23: return setSection; case 25: return pvReady; case 27: return newAt; case 28: return newOn; case 29: return fbOn; case 30: return fbState; case 26: return MAKELONG(pvArea.right - pvArea.left, pvArea.bottom - pvArea.top); case 24: return pointer_for((int)l & 0xFF, (int)l >> 8); }
         if (m == WM_APP + 11) for (i = nZones - 1; i >= 0; i--) if (zones[i].id == (int)w && zones[i].arg == (int)l) return MAKELONG((zones[i].r.left + zones[i].r.right) / 2, (zones[i].r.top + zones[i].r.bottom) / 2);
     }
     return DefWindowProcW(h, m, w, l);
@@ -1313,5 +1324,6 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR args, int show)
         if (m.hwnd == wnd && (m.message == WM_KEYDOWN || m.message == WM_SYSKEYDOWN)) { TranslateMessage(&m); if (m.message == WM_SYSKEYDOWN && (m.wParam == VK_F4 || m.wParam == VK_SPACE)) DispatchMessageW(&m); continue; }
         TranslateMessage(&m); DispatchMessageW(&m);
     }
+    for (i = 0; fbBusy && i < 400; i++) Sleep(50);      /* the window is gone, feedback on its way is still sent */
     return 0;
 }

@@ -5,7 +5,7 @@ enum { F_UI, F_BOLD, F_SMALL, F_BADGE, F_ICON, F_TINY, F_CODE, F_BIG, F_MARK, F_
 enum { AT_NONE, AT_TEXT, AT_TREE, AT_TERM, AT_FIELD };
 enum { FD_FIND, FD_REPL, FD_SIDE, FD_SIDEREPL, FD_QUICK, FD_TREE, FD_NEWNAME, FD_NEWHOME, N_FIELDS };
 enum { Z_NONE, Z_MENU, Z_MIN, Z_MAX, Z_CLOSE, Z_DEAD, Z_CMD, Z_ROW, Z_ROOT, Z_SPLIT, Z_TAB, Z_TABX, Z_TABS, Z_TEXT, Z_GUTTER, Z_VBAR, Z_HBAR, Z_MAP, Z_FIELD, Z_QUICK, Z_STAT, Z_TERM, Z_TERMTAB,
-       Z_TERMX, Z_PSPLIT, Z_GROUP, Z_HIT, Z_SIDELIST, Z_SUGGEST, Z_RECENT, Z_OPT, Z_FEXPAND, Z_FCLOSE, Z_FPREV, Z_FNEXT, Z_FREPL, Z_FALL, Z_SREPL, Z_SBAR, Z_TBAR, Z_SET, Z_PV, Z_PVSPLIT, Z_NEW };
+       Z_TERMX, Z_PSPLIT, Z_GROUP, Z_HIT, Z_SIDELIST, Z_SUGGEST, Z_RECENT, Z_OPT, Z_FEXPAND, Z_FCLOSE, Z_FPREV, Z_FNEXT, Z_FREPL, Z_FALL, Z_SREPL, Z_SBAR, Z_TBAR, Z_SET, Z_PV, Z_PVSPLIT, Z_NEW, Z_FEED };
 enum { V_FILES, V_SEARCH };
 
 #define C_TITLE  RGB(60,60,60)
@@ -36,7 +36,7 @@ static RECT cars[300]; static int nCars, caretOn = 1;
 static int focusAt = AT_TEXT, focusField = -1; static Field fields[N_FIELDS];
 static int sideOn = 1, sideW = 260, view = V_FILES, panelOn, panelH = 220, mapOn = 1, tabX, sideTop, treeAt = -1, treeEdit, treeEditRow;
 static int newDepth, newIsDir, rowMoving, dropRow = -2, fileBusy; static WCHAR nameErr[200];
-static int autoSave, sugAuto = 1, askDelete = 1, liveOn = 1, portWanted = 5500, srvPort, setOn, setAt, setKeys, setSection, setTop, welTop, pvOn, pvDev, pvW, newOn, portOpen;
+static int autoSave, sugAuto = 1, askDelete = 1, liveOn = 1, portWanted = 5500, srvPort, setOn, setAt, setKeys, setSection, setTop, welTop, pvOn, pvDev, pvW, newOn, portOpen, fbOn;
 static RECT portR, pvArea; static int pvHidden; static int server_on(void), srvLive(void), srv_php(void), server_port(void); static const WCHAR *srv_top(void);
 static int findOn, replOn, optCase, optWord, sideCase, sideWord, sideRepl;
 static int quickOn, nPicks, pickAt, pickTop; static Pick picks[512];
@@ -187,12 +187,12 @@ static const WCHAR *doc_name(Doc *d) { static WCHAR s[4][40]; static int k; if (
 
 static void draw_title(void)
 {
-    int h = S(30), x = S(34), i, bw = S(46), more = 0; WCHAR t[300]; COLORREF ink2 = active ? C_TEXT : C_DIM;
+    int h = S(30), x = S(34), i, bw = S(46), more = 0, wide = W >= S(800), fw = wide ? width(F_UI, L"Feedback", -1) + S(36) : S(30), end = W - 3 * bw - fw - S(8); WCHAR t[300]; COLORREF ink2 = active ? C_TEXT : C_DIM;
     box(0, 0, W, h, active ? C_TITLE : RGB(50,50,51));
     logo(S(10), (h - S(16)) / 2, S(16));
     for (i = 0; i < 8; i++) {
         int w = width(F_UI, menuNames[i], -1) + S(16);
-        if (more || x + w + (i < 7 ? S(30) : 0) > W - 3 * bw) { more = 1; menuX[i] = -1; continue; }
+        if (more || x + w + (i < 7 ? S(30) : 0) > end) { more = 1; menuX[i] = -1; continue; }
         if (zone(x, 0, w, h, Z_MENU, i) || menuOpen == i) soft(x, S(3), w, h - S(6), S(5), C_WHITE, 28);
         text(F_UI, ink2, x, 0, w, h, menuNames[i], -1, DT_CENTER); menuX[i] = x; x += w;
     }
@@ -200,7 +200,10 @@ static void draw_title(void)
     _snwprintf(t, 300, L"%s%s%s%sKlyntiq", D && dirty(D) ? L"\x25CF " : L"", D ? doc_name(D) : L"", D ? L" - " : L"", *root ? leaf(root) : L""); t[299] = 0;
     if (*root) { int n = lstrlenW(t) - 7; memmove(t + n + 3, t + n, 16); t[n] = ' '; t[n + 1] = '-'; t[n + 2] = ' '; }
     if (setOn) lstrcpyW(t, L"Settings - Klyntiq");
-    { int w = width(F_UI, t, -1), c = (W - w) / 2; if (c < x + S(12)) c = x + S(12); text(F_UI, ink2, c, 0, W - 3 * bw - c - S(8), h, t, -1, DT_END_ELLIPSIS); }
+    { int w = width(F_UI, t, -1), c = (W - w) / 2; if (c < x + S(12)) c = x + S(12); if (end - c > S(60)) text(F_UI, ink2, c, 0, end - c - S(8), h, t, -1, DT_END_ELLIPSIS); }
+    i = zone(end, S(3), fw, h - S(6), Z_CMD, C_FEEDBACK); tip(L"Send feedback about Klyntiq");
+    if (wide || i || fbOn) soft(end, S(3), fw, h - S(6), S(5), fbOn ? C_FOCUS : i ? RGB(84,84,88) : RGB(74,74,78), 255);
+    shape(icon_path(G_CHAT), fbOn || i ? C_WHITE : ink2, end + S(wide ? 8 : 7), S(7), S(16)); if (wide) text(F_UI, fbOn || i ? C_WHITE : ink2, end + S(28), 0, fw - S(28), h, L"Feedback", -1, 0);
     for (i = 0; i < 3; i++) {
         int bx = W - (3 - i) * bw, on = zone(bx, 0, bw, h, Z_MIN + i, 0);
         if (on) { if (i == 2) box(bx, 0, bw, h, RGB(232,17,35)); else blend(bx, 0, bw, h, C_WHITE, 26); }
@@ -210,15 +213,15 @@ static void draw_title(void)
 
 static void draw_activity(int y, int h)
 {
-    static const struct { int code, cmd; const WCHAR *tip; } a[] = { { 0xE8A5, C_VIEWFILES, L"Explorer (Ctrl+Shift+E)" }, { 0xE721, C_VIEWSEARCH, L"Search (Ctrl+Shift+F)" }, { G_PROJECT, C_NEWPROJ, L"New project (Ctrl+Shift+N)" }, { 0xE756, C_TERMINAL, L"Terminal (Ctrl+`)" } };
+    static const struct { int code, cmd; const WCHAR *tip; } a[] = { { 0xE8A5, C_VIEWFILES, L"Explorer (Ctrl+Shift+E)" }, { 0xE721, C_VIEWSEARCH, L"Search (Ctrl+Shift+F)" }, { G_PROJECT, C_NEWPROJ, L"New project (Ctrl+Shift+N)" }, { 0xE756, C_TERMINAL, L"Terminal (Ctrl+`)" }, { G_CHAT, C_FEEDBACK, L"Send feedback" }, { 0xE713, C_SETTINGS, L"Settings (Ctrl+,)" } };
     int i, s = S(48);
     box(0, y, s, h, C_ACT); zone(0, y, s, h, Z_DEAD, 0);
-    for (i = 0; i < 5; i++) {
-        int by = i < 4 ? y + i * s : y + h - s, on = i < 4 && ((i == 0 && sideOn && view == V_FILES) || (i == 1 && sideOn && view == V_SEARCH)), over;
-        if (i == 4 && h < 5 * s) break;
-        over = zone(0, by, s, s, Z_CMD, i < 4 ? a[i].cmd : C_SETTINGS); tip(i < 4 ? a[i].tip : L"Settings (Ctrl+,)");
-        if (on || (i == 4 && setOn)) soft(S(5), by + S(5), s - S(10), s - S(10), S(7), C_WHITE, 34);
-        shape(icon_path(i < 4 ? a[i].code : 0xE713), on || (i == 4 && setOn) || over ? C_WHITE : RGB(140,140,140), (s - S(24)) / 2, by + (s - S(24)) / 2, S(24));
+    for (i = 0; i < 6; i++) {
+        int by = i < 4 ? y + i * s : y + h - (6 - i) * s, over, on = i == 0 ? sideOn && view == V_FILES : i == 1 ? sideOn && view == V_SEARCH : i == 4 ? fbOn : i == 5 && setOn;
+        if (i > 3 && h < (i == 4 ? 6 : 5) * s) continue;
+        over = zone(0, by, s, s, Z_CMD, a[i].cmd); tip(a[i].tip);
+        if (on) soft(S(5), by + S(5), s - S(10), s - S(10), S(7), C_WHITE, 34);
+        shape(icon_path(a[i].code), on || over ? C_WHITE : RGB(140,140,140), (s - S(24)) / 2, by + (s - S(24)) / 2, S(24));
         if (!i) { int q, k = 0; WCHAR t[12]; for (q = 0; q < nDocs; q++) k += dirty(docs[q]) && (docs[q]->path || docs[q]->nL > 1 || docs[q]->L[0].n); if (k) { int bw; _snwprintf(t, 12, L"%d", k); bw = width(F_SMALL, t, -1) + S(8); if (bw < S(16)) bw = S(16); soft(s - S(6) - bw, by + S(25), bw, S(15), S(7), C_STATUS, 255); text(F_SMALL, C_WHITE, s - S(6) - bw, by + S(25), bw, S(15), t, -1, DT_CENTER); } }
     }
 }
@@ -648,11 +651,12 @@ static void draw_crumbs(int x, int y, int w, int h)
     while (s && *s && cx < x + w - S(20)) { WCHAR *e = wcschr(s, '\\'); int tw; if (e) *e = 0; if (!e) { badge(s, cx, y, h); cx += S(20); } tw = width(F_SMALL, s, -1); text(F_SMALL, RGB(169,169,169), cx, y, x + w - cx - S(4), h, s, -1, DT_END_ELLIPSIS); cx += tw + S(4); if (e) { glyph(F_TINY, C_DIM, cx, y, S(12), h, 0xE76C); cx += S(16); } s = e ? e + 1 : 0; }
 }
 
-static void draw_preview(int x, int y, int w, int h), draw_new(void);
+static void draw_preview(int x, int y, int w, int h), draw_new(void), draw_feedback(void);
 static void render(void)
 {
     int th = S(30), sh = S(22), x = S(48), y = th, h = H - th - sh, w, ph = 0, k, pw = 0, all;
     nZones = 0; nCars = 0; SetRectEmpty(&portR); draw_title();
+    if (fbOn) { draw_feedback(); draw_tip(); GdiFlush(); stale = 0; return; }
     if (setOn) { draw_settings(); draw_tip(); GdiFlush(); stale = 0; return; }
     if (newOn) { draw_new(); draw_tip(); GdiFlush(); stale = 0; return; }
     draw_activity(y, h); draw_status(H - sh, sh);

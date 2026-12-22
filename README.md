@@ -31,6 +31,7 @@ To remove Klyntiq, choose **Settings > About and uninstall**, or **Windows Setti
 - Several cursors (`Ctrl+D`, `Alt+Click`), move and copy lines, comments, bracket pairs, automatic closing tags
 - Colouring for 23 languages, and indentation formatting (`Shift+Alt+F`) for bracket languages, HTML and JSX
 - Terminal (`Ctrl+J`) and `F5` to run C#, JavaScript, TypeScript, PHP, Python, C, Java, Go, HTML and more
+- **Feedback** button at the top right and in the left bar: write about a problem or an idea without leaving Klyntiq. Only when you press Send, it sends your text, your email if you gave one, and the Klyntiq and Windows versions to the maker's private Google Sheet. The maker's phone alert goes through ntfy.sh and only says that there is new feedback
 - Keeps the encoding and line endings of every file, and warns when another program changed it
 
 All keys: **Settings > Keyboard shortcuts**.
@@ -50,6 +51,7 @@ Not included: extensions, debugger, Git view, language servers, folding, split v
 | `src/preview.c` | Live preview |
 | `src/templates.c` | New project screen and templates |
 | `src/settings.c` | Settings page |
+| `src/feedback.c` | Feedback box |
 | `src/term.c` | Terminal |
 | `src/ui.c` | Drawing |
 | `src/main.c` | Keys, mouse, commands, session |
