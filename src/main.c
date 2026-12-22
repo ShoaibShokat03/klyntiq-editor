@@ -785,7 +785,7 @@ static void run_command(int c)
     case C_STOP: stop_run(); break;
     case C_KEYS: show_keys(); break;
     case C_ABOUT: MessageBoxW(wnd, about, L"About Klyntiq", MB_ICONINFORMATION); break;
-    case C_UNINSTALL: join(p, exeDir, L"uninstall.bat"); if (!is_file(p)) say(L"uninstall.bat was not found next to Klyntiq.exe."); else if (MessageBoxW(wnd, L"Remove the Klyntiq shortcuts?\n\nYour projects and files stay where they are.", L"Uninstall Klyntiq", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES) { shell_open(0, p, 0); PostMessageW(wnd, WM_CLOSE, 0, 0); } break;
+    case C_UNINSTALL: join(p, exeDir, L"uninstall.bat"); if (!is_file(p)) say(L"uninstall.bat was not found next to Klyntiq.exe."); else if (MessageBoxW(wnd, L"Remove Klyntiq and its shortcuts?\n\nYour projects, settings and unsaved text stay where they are.", L"Uninstall Klyntiq", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES) { shell_open(0, p, 0); PostMessageW(wnd, WM_CLOSE, 0, 0); } break;
     case C_NEWHERE: edit_name(1); break;
     case C_NEWDIR: edit_name(2); break;
     case C_RENAME: edit_name(3); break;
