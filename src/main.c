@@ -25,7 +25,7 @@ static ReplaceFile_t pReplaceFile; static HWND wnd;
 enum { C_NONE, C_NEW, C_OPEN, C_OPENDIR, C_CLOSEDIR, C_SAVE, C_SAVEAS, C_SAVEALL, C_CLOSETAB, C_CLOSEALL, C_REOPEN, C_EXIT, C_UNDO, C_REDO, C_CUT, C_COPY, C_PASTE, C_FIND, C_REPLACE, C_FINDFILES, C_REPLFILES,
     C_COMMENT, C_FORMAT, C_ALL, C_ADDNEXT, C_ADDALL, C_ADDUP, C_ADDDOWN, C_COPYUP, C_COPYDOWN, C_MOVEUP, C_MOVEDOWN, C_DELLINE, C_PICKLINE, C_BRACKET, C_INDENT, C_OUTDENT, C_BELOW, C_ABOVE, C_UPPER, C_LOWER, C_TRIM,
     C_PALETTE, C_VIEWFILES, C_VIEWSEARCH, C_SIDEBAR, C_PANEL, C_TERMINAL, C_MINIMAP, C_BIGGER, C_SMALLER, C_NORMAL, C_QUICK, C_GOTO, C_NEXTTAB, C_PREVTAB, C_NEXT, C_PREV, C_RUN, C_STOP, C_NEWTERM, C_LANG, C_KEYS, C_ABOUT, C_UNINSTALL,
-    C_NEWHERE, C_NEWDIR, C_REFRESH, C_COLLAPSE, C_RENAME, C_DELETE, C_REVEAL, C_COPYPATH, C_SETTINGS, C_MORE, C_CLOSEOTHERS, C_TERMHERE, C_SUGGEST, C_AUTOSAVE, C_DUPLICATE, C_COPYREL, C_SERVE, C_STOPSERVE };
+    C_NEWHERE, C_NEWDIR, C_REFRESH, C_COLLAPSE, C_RENAME, C_DELETE, C_REVEAL, C_COPYPATH, C_SETTINGS, C_MORE, C_CLOSEOTHERS, C_TERMHERE, C_SUGGEST, C_AUTOSAVE, C_DUPLICATE, C_COPYREL, C_SERVE, C_STOPSERVE, C_PORTS };
 
 #include "buffer.c"
 #include "lang.c"
@@ -52,7 +52,7 @@ static const Command commands[] = {
     { C_TERMINAL, L"Terminal", L"Ctrl+`", VK_OEM_3, CTRL }, { C_MINIMAP, L"Show or Hide Minimap", L"", 0, 0 }, { C_BIGGER, L"Bigger Text", L"Ctrl+=", VK_OEM_PLUS, CTRL }, { C_SMALLER, L"Smaller Text", L"Ctrl+-", VK_OEM_MINUS, CTRL }, { C_NORMAL, L"Normal Text Size", L"Ctrl+0", '0', CTRL },
     { C_QUICK, L"Go to File...", L"Ctrl+P", 'P', CTRL }, { C_GOTO, L"Go to Line...", L"Ctrl+G", 'G', CTRL, 1 }, { C_NEXTTAB, L"Next Tab", L"Ctrl+Tab", VK_TAB, CTRL, 1 }, { C_PREVTAB, L"Previous Tab", L"Ctrl+Shift+Tab", VK_TAB, CTRL | SHIFT, 1 }, { C_NEXT, L"Next Match", L"F3", VK_F3, 0, 1 }, { C_PREV, L"Previous Match", L"Shift+F3", VK_F3, SHIFT, 1 },
     { C_RUN, L"Run This File", L"F5", VK_F5, 0, 1 }, { C_STOP, L"Stop", L"Shift+F5", VK_F5, SHIFT }, { C_NEWTERM, L"New Terminal", L"Ctrl+Shift+`", VK_OEM_3, CTRL | SHIFT }, { C_LANG, L"Change Language...", L"Ctrl+K M", 'M', AFTERK, 1 },
-    { C_SERVE, L"Open with HTTP Server", L"Ctrl+F5", VK_F5, CTRL }, { C_STOPSERVE, L"Stop HTTP Server", L"", 0, 0 },
+    { C_SERVE, L"Open with HTTP Server", L"Ctrl+F5", VK_F5, CTRL }, { C_STOPSERVE, L"Stop HTTP Server", L"", 0, 0 }, { C_PORTS, L"Change Server Port...", L"", 0, 0 },
     { C_REVEAL, L"Show in Windows Explorer", L"", 0, 0 }, { C_COPYPATH, L"Copy Path", L"Shift+Alt+C", 'C', SHIFT | ALT }, { C_COPYREL, L"Copy Relative Path", L"", 0, 0 }, { C_RENAME, L"Rename...", L"F2", 0, 0 }, { C_DUPLICATE, L"Duplicate", L"", 0, 0 }, { C_DELETE, L"Delete", L"Del", 0, 0 }, { C_TERMHERE, L"Open in Terminal", L"", 0, 0 }, { C_NEWHERE, L"New File in Project...", L"", 0, 0 }, { C_NEWDIR, L"New Folder in Project...", L"", 0, 0 }, { C_REFRESH, L"Refresh Explorer", L"", 0, 0 }, { C_COLLAPSE, L"Collapse Folders in Explorer", L"", 0, 0 },
     { C_SETTINGS, L"Settings", L"Ctrl+,", VK_OEM_COMMA, CTRL }, { C_KEYS, L"Keyboard Shortcuts", L"Ctrl+K Ctrl+S", 'S', CTRL | AFTERK }, { C_ABOUT, L"About Klyntiq", L"", 0, 0 }, { C_UNINSTALL, L"Uninstall Klyntiq...", L"", 0, 0 },
     /* second keys for the same thing, not shown in lists */
@@ -64,7 +64,7 @@ static const int menus[8][24] = {
     { C_UNDO, C_REDO, 0, C_CUT, C_COPY, C_PASTE, 0, C_FIND, C_REPLACE, 0, C_FINDFILES, C_REPLFILES, 0, C_COMMENT, C_FORMAT, C_TRIM, -1 },
     { C_ALL, C_PICKLINE, 0, C_COPYUP, C_COPYDOWN, C_MOVEUP, C_MOVEDOWN, C_DELLINE, 0, C_ADDUP, C_ADDDOWN, C_ADDNEXT, C_ADDALL, -1 },
     { C_PALETTE, 0, C_VIEWFILES, C_VIEWSEARCH, C_TERMINAL, 0, C_SIDEBAR, C_PANEL, C_MINIMAP, 0, C_BIGGER, C_SMALLER, C_NORMAL, 0, C_LANG, -1 },
-    { C_QUICK, C_GOTO, C_BRACKET, 0, C_NEXTTAB, C_PREVTAB, 0, C_NEXT, C_PREV, -1 }, { C_RUN, C_STOP, 0, C_SERVE, C_STOPSERVE, -1 }, { C_NEWTERM, C_TERMINAL, C_STOP, -1 }, { C_KEYS, C_PALETTE, 0, C_ABOUT, C_UNINSTALL, -1 } };
+    { C_QUICK, C_GOTO, C_BRACKET, 0, C_NEXTTAB, C_PREVTAB, 0, C_NEXT, C_PREV, -1 }, { C_RUN, C_STOP, 0, C_SERVE, C_STOPSERVE, C_PORTS, -1 }, { C_NEWTERM, C_TERMINAL, C_STOP, -1 }, { C_KEYS, C_PALETTE, 0, C_ABOUT, C_UNINSTALL, -1 } };
 
 enum { T_BLINK = 1, T_GLIDE, T_IDLE, T_TREE, T_TIP, T_SEARCH, T_DRAG, T_URL };
 enum { DR_NONE, DR_TEXT, DR_SPLIT, DR_PANEL, DR_VBAR, DR_HBAR, DR_MAP, DR_FIELD, DR_TERM, DR_TAB, DR_SBAR, DR_TBAR, DR_ROW };
@@ -76,6 +76,7 @@ static WCHAR high;
 static void run_command(int c);
 static void suggest(int force);
 static void saved_file(const WCHAR *p);
+static void run_command(int c), port_note(int port, WCHAR *out, int *busy), change_port(int port), menu_icon(HMENU m, int code, int dim), open_quick(int how, const WCHAR *start);
 static int mods_now(void);
 static void make_dirs(const WCHAR *dir);
 static void pick_section(int s);
@@ -594,12 +595,16 @@ static void fill_picks(void)
         if (files) for (i = 0; i < files->n; i++) { const WCHAR *n = leaf(files->p[i]); WCHAR full[PATHS]; if (*q) { s = fuzzy(q, n); if (s >= 0) s += 1000; else s = fuzzy(q, files->p[i]); if (s < 0) continue; } else { s = 1; if (nPicks > 200) break; if (join(full, root, files->p[i]) && find_doc(full)) continue; } if ((p = add_pick(n, 1, i, s))) lstrcpynW(p->detail, files->p[i], 300); }
     }
     else if (quickOn == 2) { for (i = 0; i < (int)N_LANGS; i++) if ((s = fuzzy(q, langs[i].name)) >= 0) add_pick(langs[i].name, 4, i, *q ? s : 100 - i); }
+    else if (quickOn == 5) {
+        int port = wcstol(q, 0, 10), busy = 0; WCHAR t[60]; if (port < 1024 || port > 65000) lstrcpyW(line, L"Type a number from 1024 to 65000"); else { port_note(port, t, &busy); _snwprintf(line, 80, L"Port %d is %s%s", port, t, busy ? L"" : L". Press Enter to use it"); }
+        add_pick(line, 8, port < 1024 || port > 65000 || busy ? 0 : port, 1);
+    }
     else for (i = 0; i < 5; i++) if (fuzzy(q, quickOn == 3 ? enc[i] : ind[i]) >= 0) add_pick(quickOn == 3 ? enc[i] : ind[i], quickOn == 3 ? 5 : 6, i, 100 - i);
     qsort(picks, nPicks, sizeof *picks, by_score); redraw();
 }
 static void open_quick(int how, const WCHAR *start)
 {
-    static const WCHAR *hints[] = { L"", L"File name, or > for commands, or : for a line", L"Choose the language", L"Choose the encoding used when saving", L"Choose the indentation" };
+    static const WCHAR *hints[] = { L"", L"File name, or > for commands, or : for a line", L"Choose the language", L"Choose the encoding used when saving", L"Choose the indentation", L"Port number from 1024 to 65000" };
     quickOn = how; set_field(FD_QUICK, start); fields[FD_QUICK].hint = hints[how]; focus_field(FD_QUICK); fields[FD_QUICK].a = fields[FD_QUICK].p; if (how == 1) want_list(); fill_picks();
 }
 static void close_quick(void) { quickOn = 0; focusField = -1; focusAt = D ? AT_TEXT : AT_NONE; show_caret(); redraw(); }
@@ -613,6 +618,7 @@ static void take_pick(int i)
     case 2: run_command(p.arg); break;
     case 3: if (p.arg > 0) go_line(p.arg - 1, 0, 0); break;
     case 4: D->lang = p.arg; D->stOk = 0; break;
+    case 8: if (p.arg) change_port(p.arg); else open_quick(5, L""); break;
     case 5: if (D->enc != p.arg) { D->enc = p.arg; if (D->savedAt == D->at) D->savedAt = -1; D->ver++; say(L"The file will be saved with this encoding."); SetTimer(wnd, T_IDLE, 1000, 0); } break;
     case 6: D->spaces = p.arg < 3; D->tab = p.arg == 0 ? 2 : p.arg == 1 || p.arg == 3 ? 4 : 8; break;
     }
@@ -675,10 +681,28 @@ static LRESULT CALLBACK menu_hook(int code, WPARAM w, LPARAM l)      /* moving a
     return CallNextHookEx(menuHook, code, w, l);
 }
 static int ticked(int c) { return (c == C_AUTOSAVE && autoSave) || (c == C_MINIMAP && mapOn) || (c == C_SIDEBAR && sideOn) || (c == C_PANEL && panelOn); }
+static int menuInk = 80;                         /* brightness of the icons: light when Windows draws dark menus */
+static void menu_icon(HMENU m, int code, int dim)           /* gives the last line of a menu its icon */
+{
+    static struct { int code, dim, size; HBITMAP b; } kept[90]; static int n; int i, k, z = S(16); MENUITEMINFOW f; const char *path = icon_path(code); if (!path) return;
+    for (i = 0; i < n && (kept[i].code != code || kept[i].dim != dim || kept[i].size != z); i++) ;
+    if (i == n) {
+        BITMAPINFO b; DWORD *q; BYTE *a = icon_mask(path, z); if (n == 90) return; memset(&b, 0, sizeof b); b.bmiHeader.biSize = sizeof b.bmiHeader; b.bmiHeader.biWidth = z; b.bmiHeader.biHeight = -z; b.bmiHeader.biPlanes = 1; b.bmiHeader.biBitCount = 32;
+        kept[n].code = code; kept[n].dim = dim; kept[n].size = z; if (!(kept[n].b = CreateDIBSection(0, &b, 0, (void **)&q, 0, 0))) return; n++; for (k = 0; k < z * z; k++) { DWORD v = dim ? a[k] * 2 / 5 : a[k], c = v * menuInk / 255; q[k] = v << 24 | c << 16 | c << 8 | c; }
+    }
+    memset(&f, 0, sizeof f); f.cbSize = sizeof f; f.fMask = 0x80; f.hbmpItem = kept[i].b; SetMenuItemInfoW(m, GetMenuItemCount(m) - 1, 1, &f);
+}
+static int command_icon(int c)
+{
+    static const int a[][2] = { { C_NEW, 0xE7C3 }, { C_NEWHERE, 0xE7C3 }, { C_NEWDIR, 0xE8F4 }, { C_OPEN, 0xE8E5 }, { C_OPENDIR, 0xE8B7 }, { C_SAVE, G_SAVE }, { C_SAVEAS, G_SAVE }, { C_SAVEALL, G_SAVE }, { C_CLOSETAB, 0xE8BB }, { C_SETTINGS, 0xE713 }, { C_UNDO, G_UNDO }, { C_REDO, G_REDO }, { C_CUT, G_CUT }, { C_COPY, G_COPY }, { C_PASTE, G_PASTE },
+        { C_FIND, 0xE721 }, { C_FINDFILES, 0xE721 }, { C_REPLACE, 0xE8AB }, { C_REPLFILES, 0xE8AB }, { C_FORMAT, G_LINES }, { C_COMMENT, G_NOTE }, { C_PALETTE, G_LINES }, { C_VIEWFILES, 0xE8A5 }, { C_VIEWSEARCH, 0xE721 }, { C_TERMINAL, 0xE756 }, { C_NEWTERM, 0xE710 }, { C_TERMHERE, 0xE756 }, { C_QUICK, 0xE721 }, { C_BIGGER, 0xE710 }, { C_SMALLER, 0xE738 },
+        { C_RUN, 0xE768 }, { C_STOP, G_STOP }, { C_SERVE, 0xE774 }, { C_STOPSERVE, G_STOP }, { C_DUPLICATE, G_COPY }, { C_RENAME, 0xE70F }, { C_DELETE, G_BIN }, { C_REVEAL, 0xE8B7 }, { C_REFRESH, 0xE72C }, { C_KEYS, 0xE765 }, { C_ABOUT, 0xE946 }, { C_UNINSTALL, G_BIN }, { C_NEXT, 0xE74B }, { C_PREV, 0xE74A }, { C_MOVEUP, 0xE74A }, { C_MOVEDOWN, 0xE74B }, { 0, 0 } };
+    int i; for (i = 0; a[i][0]; i++) if (a[i][0] == c) return a[i][1]; return 0;
+}
 static int pop_menu(const int *ids, int x, int y)
 {
     HMENU m = CreatePopupMenu(); int i, k, c, inTree = focusAt == AT_TREE; WCHAR s[200]; POINT p;
-    for (i = 0; ids[i] >= 0; i++) { if (!ids[i]) { AppendMenuW(m, MF_SEPARATOR, 0, 0); continue; } for (k = 0; commands[k].id && (commands[k].id != ids[i] || !commands[k].name); k++) ; if (!commands[k].id) continue; _snwprintf(s, 200, L"%s\t%s", commands[k].name, commands[k].keys); AppendMenuW(m, MF_STRING | (inTree && ids[i] == C_PASTE ? (IsClipboardFormatAvailable(CF_HDROP) ? 0 : MF_GRAYED) : commands[k].needDoc && !D && !(inTree && (ids[i] == C_CUT || ids[i] == C_COPY)) ? MF_GRAYED : 0) | (ticked(ids[i]) ? MF_CHECKED : 0), ids[i], s); }
+    for (i = 0; ids[i] >= 0; i++) { if (!ids[i]) { AppendMenuW(m, MF_SEPARATOR, 0, 0); continue; } for (k = 0; commands[k].id && (commands[k].id != ids[i] || !commands[k].name); k++) ; if (!commands[k].id) continue; _snwprintf(s, 200, L"%s\t%s", commands[k].name, commands[k].keys); AppendMenuW(m, MF_STRING | (inTree && ids[i] == C_PASTE ? (IsClipboardFormatAvailable(CF_HDROP) ? 0 : MF_GRAYED) : commands[k].needDoc && !D && !(inTree && (ids[i] == C_CUT || ids[i] == C_COPY)) ? MF_GRAYED : 0) | (ticked(ids[i]) ? MF_CHECKED : 0) | (ids[i] == C_STOPSERVE && !server_on() ? MF_GRAYED : 0), ids[i], s); menu_icon(m, command_icon(ids[i]), GetMenuState(m, GetMenuItemCount(m) - 1, MF_BYPOSITION) & MF_GRAYED); }
     p.x = x; p.y = y; ClientToScreen(wnd, &p); hot.id = 0; tipOn = 0;
     c = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY, p.x, p.y, 0, wnd, 0); DestroyMenu(m); return c;
 }
@@ -704,7 +728,7 @@ static void run_command(int c)
     static WCHAR many[16000]; WCHAR p[PATHS + 20]; int i;
     if (treeEdit && focusAt == AT_FIELD && (c == C_UNDO || c == C_REDO)) return;
     if (c != C_COPY && c != C_PASTE && c != C_CUT && c != C_ALL && treeEdit) leave_name();
-    if (setOn && c != C_SETTINGS && c != C_AUTOSAVE && c != C_MINIMAP && c != C_BIGGER && c != C_SMALLER && c != C_NORMAL && c != C_ABOUT && c != C_UNINSTALL && c != C_STOPSERVE && c != C_EXIT) { setOn = 0; focusAt = D ? AT_TEXT : AT_NONE; redraw(); if (c == C_CLOSETAB) return; }
+    if (setOn && c != C_SETTINGS && c != C_AUTOSAVE && c != C_MINIMAP && c != C_BIGGER && c != C_SMALLER && c != C_NORMAL && c != C_ABOUT && c != C_UNINSTALL && c != C_STOPSERVE && c != C_PORTS && c != C_EXIT) { setOn = 0; focusAt = D ? AT_TEXT : AT_NONE; redraw(); if (c == C_CLOSETAB) return; }
     if (focusAt == AT_TREE && (c == C_CUT || c == C_COPY)) { clip_row(c == C_CUT); return; }
     if (focusAt == AT_TREE && c == C_PASTE) { paste_row(); return; }
     if (focusAt == AT_TREE && c == C_UNDO) { undo_move(); return; }
@@ -767,6 +791,7 @@ static void run_command(int c)
     case C_PALETTE: open_quick(1, L">"); break;
     case C_SERVE: if (focusAt != AT_TREE && D) { if ((dirty(D) || !D->path) && !save_doc(D, 0)) break; } target_path(p); if (*p) { Doc *d = find_doc(p); if (d && dirty(d) && !save_doc(d, 0)) break; open_served(p); } else say(L"Open a file or a folder first."); break;
     case C_STOPSERVE: if (server_on()) stop_server(); else say(L"The server is not running."); break;
+    case C_PORTS: port_menu(); break;
     case C_SETTINGS: setOn = !setOn; if (setOn) { focusField = -1; focusAt = D ? AT_TEXT : AT_NONE; pick_section(setSection); } sugOn = 0; redraw(); break;
     case C_AUTOSAVE: autoSave = !autoSave; if (autoSave) auto_save(); say(autoSave ? L"Auto Save is on. Files are saved one second after you stop typing." : L"Auto Save is off"); SetTimer(wnd, T_IDLE, 1000, 0); break;
     case C_DUPLICATE: duplicate_row(); break;
@@ -979,7 +1004,7 @@ static void click(int x, int y, int mods)
     case Z_MIN: ShowWindow(wnd, SW_MINIMIZE); break;
     case Z_MAX: ShowWindow(wnd, IsZoomed(wnd) ? SW_RESTORE : SW_MAXIMIZE); break;
     case Z_CLOSE: PostMessageW(wnd, WM_CLOSE, 0, 0); break;
-    case Z_CMD: if (z.arg == C_SERVE) focusAt = AT_TEXT; if (z.arg == C_RUN || z.arg == C_VIEWFILES) focusAt = focusAt == AT_TREE ? AT_TREE : AT_TEXT; if (z.arg == C_VIEWFILES && sideOn && view == V_FILES) { sideOn = 0; redraw(); } else if (z.arg == C_VIEWSEARCH && sideOn && view == V_SEARCH) { sideOn = 0; focus_text(); } else run_command(z.arg); break;
+    case Z_CMD: if (z.arg == C_SERVE && D) focusAt = AT_TEXT; if (z.arg == C_RUN || z.arg == C_VIEWFILES) focusAt = focusAt == AT_TREE ? AT_TREE : AT_TEXT; if (z.arg == C_VIEWFILES && sideOn && view == V_FILES) { sideOn = 0; redraw(); } else if (z.arg == C_VIEWSEARCH && sideOn && view == V_SEARCH) { sideOn = 0; focus_text(); } else run_command(z.arg); break;
     case Z_ROOT: if (tree) { tree->open = !tree->open; list_rows(); } focusAt = AT_TREE; focusField = -1; redraw(); break;
     case Z_ROW: if (z.arg >= nRows) break; pick_row(z.arg); focusAt = AT_TREE; focusField = -1; rowMoving = 0; dropRow = -2; start_drag(DR_ROW); redraw(); break;     /* it opens when the button goes up */
     case Z_SET: settings_click(z.arg); break;
@@ -1199,7 +1224,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR args, int show)
     CreateMutexW(0, 0, name);
     if (GetLastError() == ERROR_ALREADY_EXISTS) { for (i = 0; i < 40; i++) { if ((other = FindWindowW(name, 0))) { COPYDATASTRUCT cd; DWORD pid; GetWindowThreadProcessId(other, &pid); AllowSetForegroundWindow(pid); cd.dwData = *first ? 7 : 8; cd.cbData = (lstrlenW(first) + 1) * 2; cd.lpData = first; SendMessageW(other, WM_COPYDATA, 0, (LPARAM)&cd); return 0; } Sleep(100); } return 0; }
     CreateDirectoryW(dataDir, 0); join(arg, dataDir, L"backup"); CreateDirectoryW(arg, 0);
-    if ((ux = LoadLibraryW(L"uxtheme.dll"))) { int (WINAPI *mode)(int) = (void *)GetProcAddress(ux, (char *)135); void (WINAPI *flush)(void) = (void *)GetProcAddress(ux, (char *)136); if (GetProcAddress(k32, "CreatePseudoConsole") && mode && flush) { mode(2); flush(); } }       /* dark menus */
+    if ((ux = LoadLibraryW(L"uxtheme.dll"))) { int (WINAPI *mode)(int) = (void *)GetProcAddress(ux, (char *)135); void (WINAPI *flush)(void) = (void *)GetProcAddress(ux, (char *)136); if (GetProcAddress(k32, "CreatePseudoConsole") && mode && flush) { mode(2); flush(); menuInk = 215; } }       /* dark menus */
     join(arg, exeDir, L"klyntiq.ico"); memset(&c, 0, sizeof c); c.lpfnWndProc = proc; c.hInstance = inst; c.lpszClassName = name; c.hIcon = LoadImageW(0, arg, IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_LOADFROMFILE); icon16 = LoadImageW(0, arg, IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_LOADFROMFILE); RegisterClassW(&c);
     wnd = CreateWindowExW(0, name, L"Klyntiq", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 200, 200, 0, 0, inst, 0); if (icon16) SendMessageW(wnd, WM_SETICON, ICON_SMALL, (LPARAM)icon16);
     if (dpiFor) dpi = dpiFor(wnd); sideW = S(260); panelH = S(220); SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0);

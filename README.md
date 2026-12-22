@@ -17,7 +17,7 @@ To remove Klyntiq, choose **Settings > About and uninstall**, or **Windows Setti
 
 - File explorer: new, rename, duplicate, cut, copy, paste, drag to move, and delete to the Recycle Bin. `Ctrl+Z` takes back a rename or a move. Typing `css/site.css` as a new name also makes the folder
 - **Auto Save** in the File menu saves one second after you stop typing
-- **HTTP server**: the globe button next to Run, `Ctrl+F5`, or right-click a file or folder. Only that folder is served, never the whole project. Pages open from `http://localhost` (http, not https) and reload when you save. `.php` files use your PHP. Only this PC can open them, and hidden files like `.env` are never sent
+- **HTTP server**: the Start button above the text, `Ctrl+F5`, or right-click a file or folder. The same button stops it. The number next to it is the port: click it to see which ports are free and to move the server. Only that folder is served, never the whole project. Pages open from `http://localhost` (http, not https) and reload when you save. `.php` files use your PHP. Only this PC can open them, and hidden files like `.env` are never sent
 - Full-screen settings (`Ctrl+,`) with sections for files, editor, appearance, server, shortcuts and uninstall
 - Tabs with unsaved marks. Unsaved text survives closing the editor
 - Find and replace in the file and in all project files, with match case and whole words

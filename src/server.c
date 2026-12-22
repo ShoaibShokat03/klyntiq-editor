@@ -112,14 +112,29 @@ static DWORD WINAPI serve_one(void *arg)
 }
 static DWORD WINAPI serve(void *arg) { Sock me = (Sock)arg, s; while (listener == me) { s = wsAccept(me, 0, 0); if (s == (Sock)-1) { if (listener != me) break; Sleep(50); continue; } start_thread(serve_one, (void *)s); } return 0; }
 
+/* Who is listening on this PC: the port numbers and the programs. */
+static int port_user(int port, DWORD *who)
+{
+    static DWORD (WINAPI *get)(void *, DWORD *, BOOL, ULONG, int, ULONG); static BYTE *t; static DWORD size; int six; if (!get && !(get = from_dll(L"iphlpapi.dll", "GetExtendedTcpTable"))) return 0;
+    for (six = 0; six < 2; six++) {
+        DWORD n = size, i, row = six ? 56 : 24; int tries = 0; while (get(t, &n, 0, six ? 23 : 2, 3, 0) == 122 && tries++ < 5) { size = n + 2000; t = realloc(t, size); n = size; } if (!t || !size) continue;
+        for (i = 0; i < *(DWORD *)t; i++) {
+            BYTE *b = t + 4 + i * row; DWORD p = *(DWORD *)(b + (six ? 20 : 8)); int k, here = six ? 1 : !*(DWORD *)(b + 4) || b[4] == 127; if (six) for (k = 0; k < 15; k++) if (b[k]) here = 0; if ((int)((p & 255) << 8 | (p >> 8 & 255)) != port || !here) continue;
+            *who = *(DWORD *)(b + (six ? 52 : 20)); return 1;
+        }
+    }
+    return 0;
+}
+
 static Sock take_port(int *port)                /* the wanted port, or the next one that is free */
 {
-    static int ready; char data[600]; const WCHAR *w = L"ws2_32.dll"; Addr a; Sock s; int i, one = 1;
+    static int ready; DWORD who; char data[600]; const WCHAR *w = L"ws2_32.dll"; Addr a; Sock s; int i, one = 1;
     if (!ready) {
         wsStart = from_dll(w, "WSAStartup"); wsSocket = from_dll(w, "socket"); wsBind = from_dll(w, "bind"); wsListen = from_dll(w, "listen"); wsAccept = from_dll(w, "accept"); wsRecv = from_dll(w, "recv"); wsSend = from_dll(w, "send"); wsClose = from_dll(w, "closesocket"); wsOpt = from_dll(w, "setsockopt"); wsShut = from_dll(w, "shutdown");
         if (!wsStart || !wsShut || wsStart(0x202, data)) return 0; ready = 1;
     }
     for (i = 0; i < 60; i++, ++*port) {
+        if (port_user(*port, &who)) continue;
         if ((s = wsSocket(2, 1, 6)) == (Sock)-1) return 0; wsOpt(s, 0xFFFF, ~4, &one, 4); memset(&a, 0, sizeof a); a.family = 2; a.port = (WORD)(*port << 8 | (*port >> 8 & 255)); a.addr = 0x0100007F;
         if (!wsBind(s, &a, sizeof a) && !wsListen(s, 50)) return s; wsClose(s);
     }
@@ -129,11 +144,13 @@ static int srvLive(void) { return listener != 0; }
 static int srv_php(void) { return phpPort; }
 static const WCHAR *srv_top(void) { return srvRoot; }
 static int server_on(void) { return listener || (phpTerm && term_by(phpTerm)); }
-static void stop_server(void)
+static int server_port(void) { return listener ? srvPort : server_on() ? phpPort : portWanted; }
+static void close_static(void) { Sock s = listener; listener = 0; if (s) wsClose(s); }
+static void close_php(void)
 {
-    Sock s = listener; int i, was = server_on(); listener = 0; if (s) wsClose(s);
-    if (phpTerm) for (i = 0; i < nTerms; i++) if (terms[i]->id == phpTerm) { close_term(i); break; } phpTerm = 0; if (was) say(L"Server stopped"); redraw();
+    int i, was = phpTerm != 0; DWORD who; if (phpTerm) for (i = 0; i < nTerms; i++) if (terms[i]->id == phpTerm) { close_term(i); break; } phpTerm = 0; for (i = 0; was && i < 20 && port_user(phpPort, &who); i++) Sleep(50);
 }
+static void stop_server(void) { int was = server_on(); close_static(); close_php(); if (was) say(L"Server stopped"); redraw(); }
 static void saved_file(const WCHAR *p) { if (listener && under(p, srvRoot)) InterlockedIncrement(&liveGen); }
 
 static void show_url(int port, const WCHAR *top, const WCHAR *path, int wait)
@@ -147,23 +164,49 @@ static void site_of(const WCHAR *file, WCHAR *top)
     static const WCHAR *start[] = { L"index.html", L"index.htm", L"index.php" }; WCHAR d[PATHS], q[PATHS]; int i; folder_of(file, top); lstrcpyW(d, top);
     while (*root && under(d, root)) { for (i = 0; i < 3; i++) if (join(q, d, start[i]) && is_file(q)) { lstrcpyW(top, d); break; } if (!lstrcmpiW(d, root)) break; lstrcpyW(q, d); folder_of(q, d); if (!lstrcmpiW(q, d)) break; }
 }
+static WCHAR lastServed[PATHS];
 static void open_served(const WCHAR *path)      /* a file, or a folder which then is the top of the site */
 {
     WCHAR top[PATHS], p[PATHS], php[PATHS], q[3 * PATHS], c[4 * PATHS], *f; int dir = is_dir(path), port, isPhp; const WCHAR *e = wcsrchr(leaf(path), '.');
-    lstrcpynW(p, path, PATHS); if (!dir && !is_file(p)) { say(L"Save the file first."); return; }
+    lstrcpynW(p, path, PATHS); if (!dir && !is_file(p)) { say(L"Save the file first."); return; } lstrcpyW(lastServed, p);
     isPhp = dir ? join(q, p, L"index.php") && is_file(q) && !(join(q, p, L"index.html") && is_file(q)) : e && !lstrcmpiW(e, L".php");
     if (dir) lstrcpyW(top, p); else site_of(p, top);
     if (isPhp) {                                /* PHP needs its own server, shown in the terminal */
         if (!SearchPathW(0, L"php.exe", 0, PATHS, php, &f)) { lstrcpyW(php, L"C:\\xampp\\php\\php.exe"); if (!is_file(php)) { say(L"PHP was not found. Install PHP to serve .php files."); return; } }
         if (phpTerm && term_by(phpTerm) && !lstrcmpiW(phpRoot, top)) { show_url(phpPort, phpRoot, p, 0); return; }
-        if (phpTerm) { int i; for (i = 0; i < nTerms; i++) if (terms[i]->id == phpTerm) { close_term(i); break; } phpTerm = 0; }
-        port = portWanted + 100; { Sock s = take_port(&port); if (!s) { say(L"No free port was found for the server."); return; } wsClose(s); }
+        close_php(); close_static(); port = portWanted; { Sock s = take_port(&port); if (!s) { say(L"No free port was found for the server."); return; } wsClose(s); }
         lstrcpyW(phpRoot, top); phpPort = port; _snwprintf(c, 4 * PATHS, L"cmd.exe /s /k \"\"%s\" -S 127.0.0.1:%d -t \"%s\"\"", php, port, top); c[4 * PATHS - 1] = 0;
         phpTerm = open_terminal(c, top, L"PHP server", 0); if (phpTerm) { focusAt = D ? AT_TEXT : AT_NONE; show_url(port, top, p, 1); } return;
     }
+    if (phpTerm && term_by(phpTerm) && !lstrcmpiW(phpRoot, top)) { show_url(phpPort, phpRoot, p, 0); return; }      /* the PHP server can send this file too */
+    close_php();
     if (!listener || lstrcmpiW(srvRoot, top)) {
         srvRoot = dup(top);                     /* the old text may still be read by a page being sent, so it is not freed */
         if (!listener) { Sock s; port = portWanted; s = take_port(&port); if (!s) { say(L"No free port was found for the server."); return; } srvPort = port; if (!liveGen) liveGen = (GetTickCount() & 0xFFFFFF) + 1; listener = s; start_thread(serve, (void *)s); }
     }
     show_url(srvPort, srvRoot, p, 0); redraw();
+}
+
+/* ---------- choosing the port ---------- */
+static void change_port(int port)               /* the server moves there, or starts there */
+{
+    WCHAR p[PATHS]; if (server_on() && port == server_port()) return; portWanted = port; SetTimer(wnd, T_IDLE, 1000, 0); redraw();
+    if (server_on()) { lstrcpyW(p, lastServed); close_static(); close_php(); open_served(p); } else { setOn = 0; if (D) focusAt = AT_TEXT; run_command(C_SERVE); }
+}
+static void port_note(int port, WCHAR *out, int *busy)      /* "free", or which program uses it */
+{
+    static BOOL (WINAPI *image)(HANDLE, DWORD, WCHAR *, DWORD *); DWORD who, n = PATHS; WCHAR p[PATHS]; HANDLE h; *busy = 0; if (server_on() && port == server_port()) { lstrcpyW(out, L"running"); return; }
+    if (!port_user(port, &who)) { lstrcpyW(out, L"free"); return; } *busy = 1; lstrcpyW(out, L"in use"); if (!image) image = from_dll(L"kernel32.dll", "QueryFullProcessImageNameW");
+    if (image && (h = OpenProcess(0x1000, 0, who))) { if (image(h, 0, p, &n)) _snwprintf(out, 60, L"used by %.40s", leaf(p)); CloseHandle(h); }
+}
+static void port_menu(void)
+{
+    static const int usual[] = { 3000, 3001, 4000, 5000, 5173, 5500, 5501, 8000, 8080, 8888, 9000, 0 }; int list[14], n = 0, i, now = server_port(), on = server_on(), busy, c; HMENU m = CreatePopupMenu(); POINT p; WCHAR s[120], t[60];
+    for (i = 0; usual[i]; i++) { if (now < usual[i] && (!n || list[n - 1] < now)) list[n++] = now; list[n++] = usual[i]; } if (list[n - 1] < now) list[n++] = now;
+    if (on) { AppendMenuW(m, MF_STRING, 1, L"Open in the browser\tCtrl+F5"); menu_icon(m, G_OUT, 0); AppendMenuW(m, MF_STRING, 2, L"Copy the address"); menu_icon(m, G_COPY, 0); AppendMenuW(m, MF_STRING, 3, L"Stop the server"); menu_icon(m, G_STOP, 0); AppendMenuW(m, MF_SEPARATOR, 0, 0); }
+    AppendMenuW(m, MF_STRING | MF_GRAYED, 0, on ? L"Move the server to port" : L"Start the server on port");
+    for (i = 0; i < n; i++) { port_note(list[i], t, &busy); _snwprintf(s, 120, L"%d\t%s", list[i], t); AppendMenuW(m, MF_STRING | (busy ? MF_GRAYED : 0) | (list[i] == now ? MF_CHECKED : 0), 10 + i, s); }
+    AppendMenuW(m, MF_SEPARATOR, 0, 0); AppendMenuW(m, MF_STRING, 4, L"Another port..."); menu_icon(m, 0xE70F, 0);
+    if (portR.right > portR.left) { p.x = portR.left; p.y = portR.bottom + S(2); } else { p.x = W - S(280); p.y = S(66); } ClientToScreen(wnd, &p); hot.id = 0; tipOn = 0; c = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY, p.x, p.y, 0, wnd, 0); DestroyMenu(m); redraw();
+    if (c == 1) { if (D) focusAt = AT_TEXT; setOn = 0; run_command(C_SERVE); } else if (c == 2) { _snwprintf(s, 120, L"http://localhost:%d/", now); to_clip(s, lstrlenW(s)); say(L"Address copied"); } else if (c == 3) stop_server(); else if (c == 4) { setOn = 0; open_quick(5, L""); } else if (c >= 10) change_port(list[c - 10]);
 }

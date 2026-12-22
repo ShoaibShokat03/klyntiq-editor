@@ -1,6 +1,7 @@
 /* Icons, drawn from lines and shapes so they stay sharp at every size.
    A picture is 24 x 24. M x y: go to, L x y: line to, C x y r: circle, D x y r: dot, R x y w h r: filled box with round corners, W n: line width, F: fill the outlines that follow, S: back to lines. */
 
+enum { G_STOP = 0xF001, G_OUT, G_BIN, G_SAVE, G_CUT, G_COPY, G_PASTE, G_UNDO, G_REDO, G_LINES, G_NOTE };
 static const struct { int code; const char *path; } icons[] = {
     { 0xE8A5, "M 8 3 L 15 3 L 20 8 L 20 17 L 8 17 L 8 3 M 15 3 L 15 8 L 20 8 M 8 7 L 4 7 L 4 21 L 16 21 L 16 17" },
     { 0xE721, "C 10 10 6.5 M 14.7 14.7 L 21 21" },
@@ -27,6 +28,17 @@ static const struct { int code; const char *path; } icons[] = {
     { 0xE790, "M 3 4 L 21 4 L 21 20 L 3 20 L 3 4 M 3 8.5 L 21 8.5 M 9 8.5 L 9 20" },
     { 0xE765, "M 2.5 6 L 21.5 6 L 21.5 18 L 2.5 18 L 2.5 6 M 8 14.8 L 16 14.8 D 6.5 10 1.1 D 10.2 10 1.1 D 13.8 10 1.1 D 17.5 10 1.1" },
     { 0xE946, "C 12 12 9 M 12 11 L 12 17 D 12 7.6 1.2" },
+    { G_STOP, "R 5 5 14 14 2" },
+    { G_OUT, "M 13 4 L 20 4 L 20 11 M 20 4 L 11 13 M 17 13 L 17 20 L 4 20 L 4 7 L 11 7" },
+    { G_BIN, "M 4 6.5 L 20 6.5 M 9 6.5 L 9 3.5 L 15 3.5 L 15 6.5 M 6 6.5 L 7 20.5 L 17 20.5 L 18 6.5 M 10 10.5 L 10 17 M 14 10.5 L 14 17" },
+    { G_SAVE, "M 4 4 L 16.5 4 L 20 7.5 L 20 20 L 4 20 L 4 4 M 8 4 L 8 9 L 15 9 L 15 4 M 7.5 20 L 7.5 13.5 L 16.5 13.5 L 16.5 20" },
+    { G_CUT, "C 6.5 18 2.8 C 17.5 18 2.8 M 8.2 15.6 L 17 3.5 M 15.8 15.6 L 7 3.5" },
+    { G_COPY, "M 8.5 8.5 L 20 8.5 L 20 20.5 L 8.5 20.5 L 8.5 8.5 M 5.5 15.5 L 4 15.5 L 4 3.5 L 15.5 3.5 L 15.5 5.5" },
+    { G_PASTE, "M 8 4.5 L 5 4.5 L 5 21 L 19 21 L 19 4.5 L 16 4.5 M 8.5 3 L 15.5 3 L 15.5 6.5 L 8.5 6.5 L 8.5 3 M 8.5 11.5 L 15.5 11.5 M 8.5 15.5 L 15.5 15.5" },
+    { G_UNDO, "M 8 4.5 L 3.5 9 L 8 13.5 M 3.5 9 L 15 9 L 18.5 10.8 L 20 14 L 18.5 17.2 L 15 19 L 10 19" },
+    { G_REDO, "M 16 4.5 L 20.5 9 L 16 13.5 M 20.5 9 L 9 9 L 5.5 10.8 L 4 14 L 5.5 17.2 L 9 19 L 14 19" },
+    { G_LINES, "M 4 5.5 L 20 5.5 M 8 10 L 20 10 M 8 14.5 L 20 14.5 M 4 19 L 20 19" },
+    { G_NOTE, "M 10 4 L 5 20 M 19 4 L 14 20" },
     { 0, 0 } };
 
 static const char P_SHIELD[] = "F M 2.5 1.5 L 21.5 1.5 L 19.6 19.2 L 12 22.5 L 4.4 19.2 L 2.5 1.5",
