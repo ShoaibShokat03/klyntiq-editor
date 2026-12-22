@@ -14,7 +14,7 @@ typedef struct {
     Line *L; int nL, capL, stOk; WCHAR *base;
     Cur *cur; int nCur, capCur;
     Op *ops; int nOps, at, capOps, savedAt, group, groupKind; DWORD groupTime; Cur *stash; int nStash;
-    unsigned ver, backedUp, goneVer; int backupId, gone;             /* gone: its file was deleted or moved by another program */
+    unsigned ver, backedUp, goneVer, shown; int backupId, gone;             /* gone: its file was deleted or moved by another program */
     double sx, sy, tx, ty;                              /* scroll position and where it is gliding to */
     FILETIME stamp;
 } Doc;

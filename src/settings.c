@@ -39,7 +39,7 @@ static void use_setting(int i, int by)
 }
 static int settings_key(int vk)
 {
-    int by = vk == VK_UP ? -1 : 1, k;
+    int by = vk == VK_UP ? -1 : 1, k; setKeys = vk != VK_ESCAPE;
     switch (vk) {
     case VK_ESCAPE: setOn = 0; redraw(); break;
     case VK_TAB: pick_section(setSection + (GetKeyState(VK_SHIFT) < 0 ? -1 : 1)); break;
@@ -59,7 +59,7 @@ static void draw_settings(void)
     if (!thin) text(F_BIG, C_WHITE, S(20), top + S(14), nav - S(24), S(44), L"Settings", -1, DT_END_ELLIPSIS);
     for (i = 0; i < N_SECTIONS; i++) {
         int ny = top + S(74) + i * nr, over = zone(0, ny, nav, nr - S(2), Z_SET, 1000 + i), on = i == setSection; if (thin) tip(sections[i].name);
-        if (on || over) soft(S(6), ny, nav - S(12), nr - S(2), S(5), on ? C_PICKOFF : C_HOVER, 255); if (on) soft(S(6), ny + S(9), S(3), nr - S(20), S(2), C_FOCUS, 255);
+        if (on || over) soft(S(6), ny, nav - S(12), nr - S(2), S(5), on ? C_PICKOFF : C_HOVER, 255);
         glyph(F_ICON, on ? C_WHITE : C_DIM, S(14), ny, S(26), nr - S(2), sections[i].glyph); text(F_UI, on ? C_WHITE : C_TEXT, S(48), ny, nav - S(54), nr - S(2), sections[i].name, -1, DT_END_ELLIPSIS);
     }
     icon_button(W - S(46), top + S(18), S(30), 0xE8BB, Z_CMD, C_SETTINGS, L"Close settings (Esc)", 0, F_TINY);
@@ -86,7 +86,7 @@ static void draw_settings(void)
     for (i = first_of(setSection) + setTop; i < N_SETTINGS; i++) {
         const Setting *s = settings + i; int over, right = x + w - S(14), by, wide = w - S(170), on; RECT r; if (s->section != setSection || (i > first_of(setSection) + setTop && y + setting_h(i, w) > H - S(18))) break;
         r = rc(x + S(14), 0, wide, 1000); row = setting_h(i, w);
-        over = zone(x, y, w, row, Z_SET, i); soft(x, y, w, row, S(6), over ? RGB(46,46,49) : RGB(38,38,40), 255); if (i == setAt) soft(x + S(4), y + S(14), S(3), row - S(28), S(2), C_FOCUS, 255);
+        over = zone(x, y, w, row, Z_SET, i); card(x, y, w, row, S(6), over ? RGB(46,46,49) : RGB(38,38,40), i == setAt && setKeys ? C_FOCUS : RGB(54,54,57));
         text(F_UI, C_WHITE, x + S(14), y + S(10), wide, S(22), s->name, -1, DT_END_ELLIPSIS); r.top = y + S(32); r.bottom = y + row; SelectObject(back, font[F_SMALL]); SetTextColor(back, RGB(160,160,160)); DrawTextW(back, s->what, -1, &r, DT_WORDBREAK | DT_NOPREFIX);
         by = y + (row - S(28)) / 2;
         if (s->kind == K_SWITCH) { on = *s->value; text(F_SMALL, on ? C_WHITE : C_DIM, right - S(90), y, S(40), row, on ? L"On" : L"Off", -1, DT_RIGHT); soft(right - S(40), by + S(4), S(40), S(20), S(10), on ? C_STATUS : RGB(90,90,94), 255); soft(right - (on ? S(17) : S(37)), by + S(7), S(14), S(14), S(7), C_WHITE, 255); }
@@ -98,6 +98,7 @@ static void draw_settings(void)
 }
 static void settings_click(int a)
 {
+    setKeys = 0;
     if (a >= 2000) { setOn = 0; focusAt = D ? AT_TEXT : AT_NONE; run_command(commands[a - 2000].id); } else if (a >= 1000) pick_section(a - 1000);
     else if (a >= 300) use_setting(a - 300, 1); else if (a >= 200) use_setting(a - 200, -1); else if (settings[a].kind == K_STEP) { setAt = a; redraw(); } else use_setting(a, 1);
 }

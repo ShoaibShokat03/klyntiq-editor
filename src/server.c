@@ -31,6 +31,7 @@ static int url_part(const WCHAR *w, char *out, int max)      /* a path as it is 
     for (i = 0; i < n && k < max - 4; i++) { BYTE c = u[i]; if (c == '\\') c = '/'; if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || (c && strchr("/-_.~", c))) out[k++] = c; else k += sprintf(out + k, "%%%02X", c); }
     out[k] = 0; return k;
 }
+static int share_text(int on); static void pv_go(const WCHAR *url), pv_close(void), pv_reload(void); static int urlQuiet, timerQuiet; static DWORD pvSaved;
 static int live_script(char *out) { return liveOn ? sprintf(out, "<script>(function(){var v='%ld';function p(){fetch('/__klyntiq_live?v='+v).then(function(r){return r.text()}).then(function(t){if(t!=v)location.reload();else p()}).catch(function(){setTimeout(p,1500)})}p()})()</script>", liveGen) : (*out = 0); }
 
 static void list_folder(Sock s, const WCHAR *dir, const char *url, int head)
@@ -50,13 +51,33 @@ static void list_folder(Sock s, const WCHAR *dir, const char *url, int head)
     b = grow(b, n + 700, &cap, 1); live_script(live); n += sprintf(b + n, "%s", live); answer(s, "200 OK", "text/html; charset=utf-8", b, n, head, ""); free(b);
 }
 
+/* What is typed but not saved yet, for the preview only. */
+static CRITICAL_SECTION textLock; static struct { WCHAR *path; char *b; int n; } typed[60]; static int nTyped;
+static int share_text(int on)                   /* returns a number that changes when some text changed */
+{
+    static int ready, count; int i, k, lossy; BYTE *b; if (!ready) { InitializeCriticalSection(&textLock); ready = 1; }
+    EnterCriticalSection(&textLock);
+    for (i = 0; i < nTyped; i++) { for (k = 0; k < nDocs && (!docs[k]->path || lstrcmpiW(docs[k]->path, typed[i].path)); k++) ; count += k == nDocs; free(typed[i].path); free(typed[i].b); } nTyped = 0;      /* closed without saving */
+    for (i = 0; on && listener && i < nDocs; i++) {
+        Doc *d = docs[i]; if (!d->path || !under(d->path, srvRoot)) continue; if (d->shown ? d->shown != d->ver + 1 : dirty(d)) count++; d->shown = d->ver + 1;
+        if (!dirty(d) || d->nL > 60000 || nTyped == 60) continue; b = encode(d, &typed[nTyped].n, &lossy); if (typed[nTyped].n > 8 << 20) { free(b); continue; } typed[nTyped].b = (char *)b; typed[nTyped++].path = dup(d->path);
+    }
+    LeaveCriticalSection(&textLock); return count;
+}
+static char *typed_text(const WCHAR *path, int *n)
+{
+    int i; char *b = 0; EnterCriticalSection(&textLock); for (i = 0; i < nTyped; i++) if (!lstrcmpiW(typed[i].path, path)) { *n = typed[i].n; b = malloc(*n + 1); memcpy(b, typed[i].b, *n); break; } LeaveCriticalSection(&textLock); return b;
+}
+
 static void send_file(Sock s, const WCHAR *path, const char *req, int head)
 {
+    int mine = strstr(req, "klyntiqpreview") != 0, tn; char *tb = mine ? typed_text(path, &tn) : 0;
     const char *type = mime(path), *r; char h[600], live[600], *b; LARGE_INTEGER z, at; __int64 from = 0, to; DWORD k; int n, part = 0;
-    HANDLE f = CreateFileW(path, GENERIC_READ, 7, 0, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, 0); SetLastError(0);
+    HANDLE f; if (tb) { if (!strcmp(type, "text/html") && MultiByteToWideChar(CP_UTF8, 8, tb, tn, 0, 0)) type = "text/html; charset=utf-8"; answer(s, "200 OK", type, tb, tn, head, ""); free(tb); return; }
+    f = CreateFileW(path, GENERIC_READ, 7, 0, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, 0); SetLastError(0);
     if (f == INVALID_HANDLE_VALUE || GetFileType(f) != FILE_TYPE_DISK || ((z.LowPart = GetFileSize(f, (DWORD *)&z.HighPart)) == 0xFFFFFFFF && GetLastError())) { if (f != INVALID_HANDLE_VALUE) CloseHandle(f); answer(s, "403 Forbidden", "text/plain", "This file can't be read.", 24, head, ""); return; }
     if (!strcmp(type, "text/html") && z.QuadPart < 20 << 20) {      /* pages get the small script that reloads them */
-        int extra = live_script(live), end; n = (int)z.QuadPart; b = malloc(n + extra + 1); if (!ReadFile(f, b, n, &k, 0)) k = 0; CloseHandle(f); n = k;
+        int extra = mine ? 0 : live_script(live), end; n = (int)z.QuadPart; b = malloc(n + extra + 1); if (!ReadFile(f, b, n, &k, 0)) k = 0; CloseHandle(f); n = k;
         if (n > 1 && ((BYTE)b[0] == 0xFF || (BYTE)b[0] == 0xFE)) extra = 0;
         for (end = n - 7; end >= 0 && _strnicmp(b + end, "</body>", 7); end--) ; if (end < 0) end = n;
         type = !n || MultiByteToWideChar(CP_UTF8, 8, b, n, 0, 0) ? "text/html; charset=utf-8" : "text/html";
@@ -150,13 +171,13 @@ static void close_php(void)
 {
     int i, was = phpTerm != 0; DWORD who; if (phpTerm) for (i = 0; i < nTerms; i++) if (terms[i]->id == phpTerm) { close_term(i); break; } phpTerm = 0; for (i = 0; was && i < 20 && port_user(phpPort, &who); i++) Sleep(50);
 }
-static void stop_server(void) { int was = server_on(); close_static(); close_php(); if (was) say(L"Server stopped"); redraw(); }
-static void saved_file(const WCHAR *p) { if (listener && under(p, srvRoot)) InterlockedIncrement(&liveGen); }
+static void stop_server(void) { int was = server_on(); close_static(); close_php(); pv_close(); if (was) say(L"Server stopped"); redraw(); }
+static void saved_file(const WCHAR *p) { pvSaved = GetTickCount(); if (pvOn && !listener && under(p, phpRoot)) pv_reload(); if (listener && under(p, srvRoot)) InterlockedIncrement(&liveGen); }
 
 static void show_url(int port, const WCHAR *top, const WCHAR *path, int wait)
 {
     char u[4 * PATHS]; const WCHAR *r = path + lstrlenW(top); while (*r == '\\') r++; url_part(r, u, sizeof u); _snwprintf(openUrl, 3 * PATHS, L"http://localhost:%d/%S%s", port, u, *r && is_dir(path) ? L"/" : L""); openUrl[3 * PATHS - 1] = 0;
-    if (wait) SetTimer(wnd, T_URL, 900, 0); else if (!testing && !shell_open(0, openUrl, 0)) say(L"Could not open the browser. The address is %.200s", openUrl); else say(L"Serving the folder %.60s at %.200s", leaf(top), openUrl);
+    timerQuiet = urlQuiet; if (wait) { SetTimer(wnd, T_URL, 900, 0); return; } if (pvOn) pv_go(openUrl); if (urlQuiet) return; if (!testing && !shell_open(0, openUrl, 0)) say(L"Could not open the browser. The address is %.200s", openUrl); else say(L"Serving the folder %.60s at %.200s", leaf(top), openUrl);
 }
 /* The top of the site for a file: its own folder, or the folder above it that has the start page, so a page in "pages" still finds "../css". The folder with all your projects is not used. */
 static void site_of(const WCHAR *file, WCHAR *top)
@@ -191,7 +212,7 @@ static void open_served(const WCHAR *path)      /* a file, or a folder which the
 static void change_port(int port)               /* the server moves there, or starts there */
 {
     WCHAR p[PATHS]; if (server_on() && port == server_port()) return; portWanted = port; SetTimer(wnd, T_IDLE, 1000, 0); redraw();
-    if (server_on()) { lstrcpyW(p, lastServed); close_static(); close_php(); open_served(p); } else { setOn = 0; if (D) focusAt = AT_TEXT; run_command(C_SERVE); }
+    if (server_on()) { lstrcpyW(p, lastServed); close_static(); close_php(); urlQuiet = pvOn; open_served(p); urlQuiet = 0; } else { setOn = 0; if (D) focusAt = AT_TEXT; run_command(C_SERVE); }
 }
 static void port_note(int port, WCHAR *out, int *busy)      /* "free", or which program uses it */
 {
