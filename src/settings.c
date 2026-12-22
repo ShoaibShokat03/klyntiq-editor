@@ -3,7 +3,7 @@
 enum { K_SWITCH, K_STEP, K_BUTTON, K_DANGER, K_FOLDER };
 typedef struct { int section, kind, id; int *value; const WCHAR *name, *what, *button; } Setting;
 static const struct { int glyph; const WCHAR *name, *what; } sections[] = {
-    { 0xE7C3, L"Files", L"Saving and deleting" }, { 0xE70F, L"Editor", L"Text and typing" }, { 0xE790, L"Appearance", L"What is on the screen" }, { 0xE774, L"HTTP server", L"Open your pages in the browser from http://localhost" },
+    { 0xE8A5, L"Files", L"Saving and deleting" }, { 0xE70F, L"Editor", L"Text and typing" }, { 0xE790, L"Appearance", L"What is on the screen" }, { 0xE774, L"HTTP server", L"Open your pages in the browser from http://localhost" },
     { 0xE765, L"Keyboard shortcuts", L"Click one to run it" }, { 0xE946, L"About and uninstall", L"Klyntiq, a small and fast code editor" } };
 enum { N_SECTIONS = 6, S_KEYS = 4, S_ABOUT = 5 };
 static const Setting settings[] = {
@@ -17,7 +17,7 @@ static const Setting settings[] = {
     { 2, K_SWITCH, 0, &sideOn, L"Side bar", L"Explorer and search on the left side. Ctrl+B does the same." },
     { 3, K_SWITCH, 0, &liveOn, L"Reload pages when I save", L"Pages open in the browser load again after you save a file." },
     { 3, K_STEP, 3, &portWanted, L"Port", L"The number in the address. If it is busy, the next free one is used. It counts from the next start of the server." },
-    { 3, K_BUTTON, C_SERVE, 0, L"Open the current file", L"The same as the globe button next to Run. Only this PC can open these pages.", L"Open" },
+    { 3, K_BUTTON, C_SERVE, 0, L"Open the current file", L"The same as the globe button next to Run. The address starts with http, not https. Only this PC can open it.", L"Open" },
     { 3, K_BUTTON, C_STOPSERVE, 0, L"Stop the server", L"Pages that are open in the browser stop working.", L"Stop" },
     { 5, K_BUTTON, C_ABOUT, 0, L"About Klyntiq", L"Written in C with the Windows API. It never sends anything to the internet.", L"Show" },
     { 5, K_DANGER, C_UNINSTALL, 0, L"Uninstall Klyntiq", L"Removes the program and its shortcuts. Your projects, settings and unsaved text stay on this PC.", L"Uninstall" } };
@@ -44,7 +44,7 @@ static int settings_key(int vk)
     case VK_ESCAPE: setOn = 0; redraw(); break;
     case VK_TAB: pick_section(setSection + (GetKeyState(VK_SHIFT) < 0 ? -1 : 1)); break;
     case VK_PRIOR: case VK_NEXT: if (setSection == S_KEYS) { setTop += vk == VK_NEXT ? 10 : -10; redraw(); } else pick_section(setSection + (vk == VK_NEXT ? 1 : -1)); break;
-    case VK_UP: case VK_DOWN: if (setSection == S_KEYS) setTop += by; else { k = setAt + by; if (k >= 0 && k < N_SETTINGS && settings[k].section == setSection) setAt = k; } redraw(); break;
+    case VK_UP: case VK_DOWN: if (setSection == S_KEYS) setTop += by; else { k = setAt + by; if (k >= 0 && k < N_SETTINGS && settings[k].section == setSection) { setAt = k; setTop = k - first_of(setSection) - 1; } } redraw(); break;
     case VK_LEFT: case VK_RIGHT: if (setAt >= 0 && settings[setAt].kind == K_STEP) use_setting(setAt, vk == VK_LEFT ? -1 : 1); break;
     case VK_RETURN: case VK_SPACE: if (setAt >= 0 && settings[setAt].kind != K_STEP) use_setting(setAt, 1); break;
     }
@@ -52,19 +52,20 @@ static int settings_key(int vk)
 }
 
 static void push_button(int x, int y, int w, const WCHAR *s, int over, int danger) { box(x, y, w, S(28), danger ? (over ? RGB(200,40,30) : RGB(161,38,13)) : over ? RGB(17,119,187) : RGB(14,99,156)); text(F_UI, C_WHITE, x, y, w, S(28), s, -1, DT_CENTER); }
+static int setting_h(int i, int w) { RECT m = rc(0, 0, w - S(170), 1000); int h; SelectObject(back, font[F_SMALL]); DrawTextW(back, settings[i].what, -1, &m, DT_WORDBREAK | DT_NOPREFIX | DT_CALCRECT); h = S(44) + m.bottom; return h < S(62) ? S(62) : h; }
 static void draw_settings(void)
 {
-    int top = S(30), nav = W < S(760) ? S(170) : S(240), x = nav + (W < S(760) ? S(20) : S(48)), w = W - x - S(32), y, i, row, bottom = H - S(16); WCHAR t[80];
+    int top = S(30), thin = W < S(640), nav = thin ? S(52) : W < S(800) ? S(190) : S(240), x = nav + (W < S(800) ? S(20) : S(48)), w = W - x - S(W < S(800) ? 20 : 32), nr = H - top < S(330) ? (H - top - S(82)) / 6 : S(38), y, i, row, bottom = H - S(16); WCHAR t[80];
     if (w > S(760)) w = S(760); box(0, top, W, H - top, C_EDIT); box(0, top, nav, H - top, C_SIDE); zone(0, top, W, H - top, Z_DEAD, 7);
-    text(F_BIG, C_WHITE, S(20), top + S(14), nav - S(24), S(44), L"Settings", -1, DT_END_ELLIPSIS);
+    if (!thin) text(F_BIG, C_WHITE, S(20), top + S(14), nav - S(24), S(44), L"Settings", -1, DT_END_ELLIPSIS);
     for (i = 0; i < N_SECTIONS; i++) {
-        int ny = top + S(74) + i * S(38), over = zone(0, ny, nav, S(36), Z_SET, 1000 + i), on = i == setSection;
-        if (on) { box(0, ny, nav, S(36), C_PICKOFF); box(0, ny, S(3), S(36), C_FOCUS); } else if (over) box(0, ny, nav, S(36), C_HOVER);
-        glyph(F_ICON, on ? C_WHITE : C_DIM, S(14), ny, S(26), S(36), sections[i].glyph); text(F_UI, on ? C_WHITE : C_TEXT, S(48), ny, nav - S(54), S(36), sections[i].name, -1, DT_END_ELLIPSIS);
+        int ny = top + S(74) + i * nr, over = zone(0, ny, nav, nr - S(2), Z_SET, 1000 + i), on = i == setSection; if (thin) tip(sections[i].name);
+        if (on) { box(0, ny, nav, nr - S(2), C_PICKOFF); box(0, ny, S(3), nr - S(2), C_FOCUS); } else if (over) box(0, ny, nav, nr - S(2), C_HOVER);
+        glyph(F_ICON, on ? C_WHITE : C_DIM, S(14), ny, S(26), nr - S(2), sections[i].glyph); text(F_UI, on ? C_WHITE : C_TEXT, S(48), ny, nav - S(54), nr - S(2), sections[i].name, -1, DT_END_ELLIPSIS);
     }
     icon_button(W - S(46), top + S(18), S(30), 0xE8BB, Z_CMD, C_SETTINGS, L"Close settings (Esc)", 0, F_TINY);
     y = top + S(14); text(F_BIG, C_WHITE, x, y, w - S(20), S(44), sections[setSection].name, -1, DT_END_ELLIPSIS); y += S(44);
-    lstrcpynW(t, sections[setSection].what, 80); if (setSection == 3) { if (listener) _snwprintf(t, 80, L"Running at http://localhost:%d", srvPort); else if (server_on()) _snwprintf(t, 80, L"PHP server running at http://localhost:%d", phpPort); }
+    lstrcpynW(t, sections[setSection].what, 80); if (setSection == 3) { if (listener) _snwprintf(t, 80, L"Serving \"%.24s\" at http://localhost:%d", leaf(srv_top()), srvPort); else if (server_on()) _snwprintf(t, 80, L"PHP server running at http://localhost:%d", phpPort); }
     text(F_UI, setSection == 3 && server_on() ? RGB(115,201,145) : C_DIM, x, y, w, S(22), t, -1, DT_END_ELLIPSIS); y += S(38); box(x, y - S(8), w, 1, RGB(60,60,60));
     if (setSection == S_KEYS) {
         int n = 0, at = 0, vis; row = S(28); vis = (bottom - y) / row; for (i = 0; commands[i].id; i++) n += commands[i].name && *commands[i].keys;
@@ -78,9 +79,14 @@ static void draw_settings(void)
         return;
     }
     if (setSection == S_ABOUT) { if (icon16) DrawIconEx(back, x + S(12), y + S(10), icon16, S(32), S(32), 0, 0, DI_NORMAL); text(F_BOLD, C_WHITE, x + S(58), y + S(6), w - S(60), S(22), L"Klyntiq", -1, 0); text(F_SMALL, C_DIM, x + S(58), y + S(26), w - S(60), S(20), exeDir, -1, DT_PATH_ELLIPSIS); y += S(64); }
-    for (i = 0; i < N_SETTINGS; i++) {
-        const Setting *s = settings + i; int over, right = x + w - S(14), by, wide = w - S(170), on; RECT r, m; if (s->section != setSection) continue;
-        r = rc(x + S(14), 0, wide, 1000); m = r; SelectObject(back, font[F_SMALL]); DrawTextW(back, s->what, -1, &m, DT_WORDBREAK | DT_NOPREFIX | DT_CALCRECT); row = S(44) + m.bottom - m.top; if (row < S(62)) row = S(62);
+    {   /* in a low window the list scrolls */
+        int k = first_of(setSection), n = 0, room = bottom - y, need = 0, least; for (i = k; i < N_SETTINGS && settings[i].section == setSection; i++) n++;
+        for (least = n; least > 0; least--) { need += setting_h(k + least - 1, w) + S(6); if (need > room + S(6)) break; } if (least >= n) least = n - 1; setTop = within(setTop, 0, least);
+        if (least) text(F_SMALL, C_DIM, x, H - S(18), w, S(16), L"Scroll for more", -1, DT_CENTER);
+    }
+    for (i = first_of(setSection) + setTop; i < N_SETTINGS; i++) {
+        const Setting *s = settings + i; int over, right = x + w - S(14), by, wide = w - S(170), on; RECT r; if (s->section != setSection || (i > first_of(setSection) + setTop && y + setting_h(i, w) > H - S(18))) break;
+        r = rc(x + S(14), 0, wide, 1000); row = setting_h(i, w);
         over = zone(x, y, w, row, Z_SET, i); if (over) box(x, y, w, row, RGB(38,38,40)); if (i == setAt) box(x, y, S(3), row, C_FOCUS);
         text(F_UI, C_WHITE, x + S(14), y + S(10), wide, S(22), s->name, -1, DT_END_ELLIPSIS); r.top = y + S(32); r.bottom = y + row; SelectObject(back, font[F_SMALL]); SetTextColor(back, RGB(160,160,160)); DrawTextW(back, s->what, -1, &r, DT_WORDBREAK | DT_NOPREFIX);
         by = y + (row - S(28)) / 2;

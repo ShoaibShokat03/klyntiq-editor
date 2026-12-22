@@ -2,6 +2,7 @@
    buffer.c  text, cursors, undo, loading and saving      lang.c  colouring and formatting
    files.c   project tree, search, Windows dialogs        term.c  the terminal
    ui.c      drawing                                      tree.c  the file explorer
+   icons.c   icons drawn from lines and shapes
    server.c  web server for this PC                     settings.c  the settings page
    main.c    keys, mouse, commands, session */
 
@@ -684,8 +685,13 @@ static int pop_menu(const int *ids, int x, int y)
 static void open_menu(int i)
 {
     int c; DWORD id = GetCurrentThreadId(); menuHook = SetWindowsHookExW(WH_MSGFILTER, menu_hook, 0, id);
-    do { menuOpen = i; menuNext = -1; redraw(); UpdateWindow(wnd); c = pop_menu(menus[i], menuX[i] < 0 ? S(34) : menuX[i], S(30)); i = menuNext; } while (i >= 0);
+    do { menuOpen = i; menuNext = -1; redraw(); UpdateWindow(wnd); c = pop_menu(menus[i], menuX[i] < 0 ? menuX[8] : menuX[i], S(30)); i = menuNext; } while (i >= 0);
     UnhookWindowsHookEx(menuHook); menuOpen = -1; redraw(); if (c) run_command(c);
+}
+static void more_menus(void)                    /* in a small window: the menus that have no room in the title bar */
+{
+    HMENU m = CreatePopupMenu(); int i; POINT p; for (i = 0; i < 8; i++) if (menuX[i] < 0) AppendMenuW(m, MF_STRING, i + 1, menuNames[i]);
+    p.x = menuX[8]; p.y = S(30); ClientToScreen(wnd, &p); i = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY, p.x, p.y, 0, wnd, 0); DestroyMenu(m); if (i) open_menu(i - 1);
 }
 
 /* ---------- commands ---------- */
@@ -969,7 +975,7 @@ static void click(int x, int y, int mods)
     if (quickOn && !(z.id == Z_QUICK || (z.id == Z_FIELD && z.arg == FD_QUICK) || (z.id == Z_DEAD && z.arg == 4))) { close_quick(); if (z.id != Z_TEXT && z.id != Z_STAT && z.id != Z_CMD) return; }
     if (z.id != Z_SUGGEST) sugOn = 0;
     switch (z.id) {
-    case Z_MENU: open_menu(z.arg); break;
+    case Z_MENU: if (z.arg == 8) more_menus(); else open_menu(z.arg); break;
     case Z_MIN: ShowWindow(wnd, SW_MINIMIZE); break;
     case Z_MAX: ShowWindow(wnd, IsZoomed(wnd) ? SW_RESTORE : SW_MAXIMIZE); break;
     case Z_CLOSE: PostMessageW(wnd, WM_CLOSE, 0, 0); break;
@@ -1029,13 +1035,13 @@ static void right_click(int x, int y)
 static void wheel(int x, int y, int d, int mods, int sideways)
 {
     static int rest; Zone *z = zone_at(x, y); int id = z ? z->id : 0, lines = 3, n; SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0); if (lines < 1 || lines > 30) lines = 3;
-    if (setOn) { setTop -= d / 40; redraw(); return; }
+    if (setOn) { setTop -= setSection == S_KEYS ? d / 40 : d / 120; redraw(); return; }
     if (mods & CTRL) { zoom(codeSize + (d > 0 ? 1 : -1)); return; }
     rest += d; n = rest / 40; rest -= n * 40; n = n * lines / 3; tipOn = 0;
     if (id == Z_QUICK || (quickOn && id == Z_DEAD)) { pickAt = within(pickAt - n, 0, nPicks - 1); redraw(); return; }
     if (id == Z_SUGGEST) { sugAt = within(sugAt - n, 0, nSug - 1); redraw(); return; }
     if (id == Z_TAB || id == Z_TABX || id == Z_TABS) { tabX -= n * S(30); if (tabX < 0) tabX = 0; redraw(); return; }
-    if (x >= S(48) && sideOn && x < S(48) + sideW) { sideTop -= n; if (sideTop < 0) sideTop = 0; redraw(); return; }
+    if (x >= S(48) && sideOn && x < sideList.right) { sideTop -= n; if (sideTop < 0) sideTop = 0; redraw(); return; }
     if (id == Z_TERM || id == Z_TBAR) { if (nTerms) { Term *t = terms[termAt]; t->view = within(t->view + n, 0, t->nOld); redraw(); } return; }
     if (!D || y < ed.top || y > ed.bottom) return;
     if (sideways || (mods & SHIFT)) D->tx += (sideways ? 1 : -1) * n * 3 * cw; else D->ty -= n * lh; glide();
@@ -1096,6 +1102,16 @@ static void ime_place(void)
     if (!get || !set || !rel || !nCars || !(h = get(wnd))) return; memset(&f, 0, sizeof f); f.style = 2; f.p.x = cars[0].left; f.p.y = cars[0].top; set(h, &f); rel(wnd, h);
 }
 
+static int pointer_for(int id, int arg)        /* 0 arrow, 1 text, 2 hand, 3 left-right, 4 up-down */
+{
+    switch (id) {
+    case Z_TEXT: case Z_FIELD: case Z_TERM: return 1;
+    case Z_SPLIT: return 3; case Z_PSPLIT: return 4;
+    case Z_SET: return arg < 200 && settings[arg].kind == K_STEP ? 0 : 2;
+    case Z_NONE: case Z_DEAD: case Z_TABS: case Z_SIDELIST: case Z_GUTTER: case Z_VBAR: case Z_HBAR: case Z_MAP: case Z_SBAR: case Z_TBAR: return 0;
+    } return 2;
+}
+
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
     int x = (short)LOWORD(l), y = (short)HIWORD(l), i; POINT pt;
@@ -1108,7 +1124,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
         return pt.y < S(30) && !z ? HTCAPTION : HTCLIENT; }
     case WM_ERASEBKGND: return 1;
     case WM_SIZE: if (w != SIZE_MINIMIZED) { make_back(); redraw(); } return 0;
-    case WM_GETMINMAXINFO: ((MINMAXINFO *)l)->ptMinTrackSize.x = S(560); ((MINMAXINFO *)l)->ptMinTrackSize.y = S(360); return 0;
+    case WM_GETMINMAXINFO: ((MINMAXINFO *)l)->ptMinTrackSize.x = S(420); ((MINMAXINFO *)l)->ptMinTrackSize.y = S(320); return 0;
     case WM_DPICHANGED: { RECT *r = (RECT *)l; int old = dpi; dpi = HIWORD(w); sideW = MulDiv(sideW, dpi, old); panelH = MulDiv(panelH, dpi, old); make_fonts(); maxW = 0; SetWindowPos(h, 0, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE); redraw(); return 0; }
     case WM_PAINT: {
         PAINTSTRUCT p; HDC dc = BeginPaint(h, &p); if (stale) render(); BitBlt(dc, p.rcPaint.left, p.rcPaint.top, p.rcPaint.right - p.rcPaint.left, p.rcPaint.bottom - p.rcPaint.top, back, p.rcPaint.left, p.rcPaint.top, SRCCOPY);
@@ -1131,7 +1147,8 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
         memset(&no, 0, sizeof no); z = zone_at(x, y); if (!z) z = &no;
         if (z->id != hot.id || z->arg != hot.arg || memcmp(&z->r, &hot.r, sizeof(RECT))) { hot = *z; tipOn = 0; if (hot.tip) SetTimer(h, T_TIP, 600, 0); redraw(); } return 0; }
     case WM_MOUSELEAVE: case WM_NCMOUSEMOVE: if (hot.id || tipOn || mouse.x != -1) { memset(&hot, 0, sizeof hot); mouse.x = mouse.y = -1; tipOn = 0; redraw(); } break;
-    case WM_SETCURSOR: if (LOWORD(l) == HTCLIENT) { int id = hot.id; SetCursor(LoadCursorW(0, (WCHAR *)(id == Z_TEXT || id == Z_FIELD || id == Z_TERM ? IDC_IBEAM : id == Z_SPLIT || drag == DR_SPLIT ? IDC_SIZEWE : id == Z_PSPLIT || drag == DR_PANEL ? IDC_SIZENS : IDC_ARROW))); return 1; } break;
+    case WM_SETCURSOR: if (LOWORD(l) == HTCLIENT) { static const int shapes[] = { 32512, 32513, 32649, 32644, 32645 }; Zone *z; GetCursorPos(&pt); ScreenToClient(h, &pt); z = zone_at(pt.x, pt.y); SetCursor(LoadCursorW(0, (WCHAR *)(INT_PTR)shapes[drag == DR_SPLIT ? 3 : drag == DR_PANEL ? 4 : drag == DR_TEXT || drag == DR_TERM || drag == DR_FIELD ? 1 : drag ? 0 : z ? pointer_for(z->id, z->arg) : 0])); return 1; } break;
+    case WM_APP + 20: say(L"This server uses http, not https. Open http://localhost:%d", srvPort); return 0;
     case WM_LBUTTONDOWN: if (stale) UpdateWindow(h); click(x, y, mods_now()); return 0;
     case WM_LBUTTONUP: if (drag == DR_ROW) { drag = 0; ReleaseCapture(); drop_row(); return 0; } if (drag) { int was = drag; drag = 0; KillTimer(h, T_DRAG); ReleaseCapture(); if (was == DR_TEXT && D) tidy(D); if (was == DR_SPLIT || was == DR_PANEL || was == DR_TAB) SetTimer(h, T_IDLE, 1000, 0); redraw(); } return 0;
     case WM_CAPTURECHANGED: if (drag == DR_ROW) { rowMoving = 0; dropRow = -2; redraw(); } drag = 0; return 0;
@@ -1165,7 +1182,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
     if (testing) {
         if (m == WM_APP + 8) return key_down((int)w, (int)l);
         if (m == WM_APP + 9) { run_command((int)w); return 1; }
-        if (m == WM_APP + 10) switch (w) { case 0: return D ? D->cur[0].p.l : -1; case 1: return D ? D->cur[0].p.c : -1; case 2: return D ? D->nL : -1; case 3: return nDocs; case 4: return D ? D->nCur : 0; case 5: return D ? dirty(D) : 0; case 6: return nHits; case 7: return searching; case 8: return nFound; case 9: return nRows; case 10: return focusAt; case 11: return D ? D->lang : -1; case 12: return nPicks; case 13: return nTerms; case 14: return (int)(D ? D->sy / lh : 0); case 15: return autoSave; case 16: return treeEdit; case 17: return treeAt; case 18: return setOn; case 19: return D ? D->gone : 0; case 20: return sideTop; case 21: return listener ? srvPort : 0; case 22: return phpTerm ? phpPort : 0; case 23: return setSection; }
+        if (m == WM_APP + 10) switch (w) { case 0: return D ? D->cur[0].p.l : -1; case 1: return D ? D->cur[0].p.c : -1; case 2: return D ? D->nL : -1; case 3: return nDocs; case 4: return D ? D->nCur : 0; case 5: return D ? dirty(D) : 0; case 6: return nHits; case 7: return searching; case 8: return nFound; case 9: return nRows; case 10: return focusAt; case 11: return D ? D->lang : -1; case 12: return nPicks; case 13: return nTerms; case 14: return (int)(D ? D->sy / lh : 0); case 15: return autoSave; case 16: return treeEdit; case 17: return treeAt; case 18: return setOn; case 19: return D ? D->gone : 0; case 20: return sideTop; case 21: return listener ? srvPort : 0; case 22: return phpTerm ? phpPort : 0; case 23: return setSection; case 24: return pointer_for((int)l & 0xFF, (int)l >> 8); }
         if (m == WM_APP + 11) for (i = nZones - 1; i >= 0; i--) if (zones[i].id == (int)w && zones[i].arg == (int)l) return MAKELONG((zones[i].r.left + zones[i].r.right) / 2, (zones[i].r.top + zones[i].r.bottom) / 2);
     }
     return DefWindowProcW(h, m, w, l);

@@ -1,7 +1,7 @@
 /* Everything that is drawn. render() paints the whole window into a memory picture and notes, for every part that can be clicked, where it is. */
 
 #define S(x) MulDiv((x), dpi, 96)
-enum { F_UI, F_BOLD, F_SMALL, F_BADGE, F_ICON, F_TINY, F_CODE, F_BIG, N_FONTS };
+enum { F_UI, F_BOLD, F_SMALL, F_BADGE, F_ICON, F_TINY, F_CODE, F_BIG, F_MARK, N_FONTS };
 enum { AT_NONE, AT_TEXT, AT_TREE, AT_TERM, AT_FIELD };
 enum { FD_FIND, FD_REPL, FD_SIDE, FD_SIDEREPL, FD_QUICK, FD_TREE, N_FIELDS };
 enum { Z_NONE, Z_MENU, Z_MIN, Z_MAX, Z_CLOSE, Z_DEAD, Z_CMD, Z_ROW, Z_ROOT, Z_SPLIT, Z_TAB, Z_TABX, Z_TABS, Z_TEXT, Z_GUTTER, Z_VBAR, Z_HBAR, Z_MAP, Z_FIELD, Z_QUICK, Z_STAT, Z_TERM, Z_TERMTAB,
@@ -36,7 +36,7 @@ static int focusAt = AT_TEXT, focusField = -1; static Field fields[N_FIELDS];
 static int sideOn = 1, sideW = 260, view = V_FILES, panelOn, panelH = 220, mapOn = 1, tabX, sideTop, treeAt = -1, treeEdit, treeEditRow;
 static int newDepth, newIsDir, rowMoving, dropRow = -2, fileBusy; static WCHAR nameErr[200];
 static int autoSave, sugAuto = 1, askDelete = 1, liveOn = 1, portWanted = 5500, srvPort, setOn, setAt, setSection, setTop;
-static int server_on(void), srvLive(void);
+static int server_on(void), srvLive(void), srv_php(void); static const WCHAR *srv_top(void);
 static int findOn, replOn, optCase, optWord, sideCase, sideWord, sideRepl;
 static int quickOn, nPicks, pickAt, pickTop; static Pick picks[512];
 static int sugOn, nSug, sugAt, sugTop, sugFrom; static WCHAR *sug[60];
@@ -58,7 +58,8 @@ static void text(int f, COLORREF c, int x, int y, int w, int h, const WCHAR *s, 
     SelectObject(back, font[f]); SetTextColor(back, c); DrawTextW(back, s, n, &r, how | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
 }
 static int width(int f, const WCHAR *s, int n) { SIZE z; SelectObject(back, font[f]); GetTextExtentPoint32W(back, s, n < 0 ? lstrlenW(s) : n, &z); return z.cx; }
-static void glyph(int f, COLORREF c, int x, int y, int w, int h, int code) { WCHAR s = code; text(f, c, x, y, w, h, &s, 1, DT_CENTER); }
+static void shape(const char *path, COLORREF c, int x, int y, int size); static const char *icon_path(int code);
+static void glyph(int f, COLORREF c, int x, int y, int w, int h, int code) { WCHAR s = code; const char *p = code < 0xE000 ? 0 : icon_path(code); if (p) { int z = f == F_ICON ? S(18) : S(16); shape(p, c, x + (w - z) / 2, y + (h - z) / 2, z); return; } text(f, c, x, y, w, h, &s, 1, DT_CENTER); }
 static void blend(int x, int y, int w, int h, COLORREF c, int k)            /* k of 255 */
 {
     int i, j, r = GetRValue(c), g = GetGValue(c), b = GetBValue(c); GdiFlush();
@@ -84,7 +85,7 @@ static void make_fonts(void)
     for (i = 0; i < N_FONTS; i++) if (font[i]) DeleteObject(font[i]);
     font[F_UI] = make_font(L"Segoe UI", S(13), 400); font[F_BOLD] = make_font(L"Segoe UI", S(11), 700); font[F_SMALL] = make_font(L"Segoe UI", S(12), 400);
     font[F_BADGE] = make_font(L"Segoe UI", S(10), 700); font[F_ICON] = make_font(L"Segoe MDL2 Assets", S(16), 400); font[F_TINY] = make_font(L"Segoe MDL2 Assets", S(10), 400);
-    font[F_CODE] = make_font(L"Consolas", S(codeSize), 400); font[F_BIG] = make_font(L"Segoe UI Light", S(34), 400);
+    font[F_CODE] = make_font(L"Consolas", S(codeSize), 400); font[F_BIG] = make_font(L"Segoe UI Light", S(34), 400); font[F_MARK] = make_font(L"Segoe UI", S(9), 700);
     SelectObject(back, font[F_CODE]); GetTextExtentPoint32W(back, L"MMMMMMMMMM", 10, &z); cw = z.cx / 10; GetTextMetricsW(back, &m); lh = m.tmHeight + S(3);
     if (!wid) wid = malloc(65536); memset(wid, 0, 65536);
 }
@@ -127,18 +128,7 @@ static int col_at(Doc *d, int line, int want)
     return l->n;
 }
 
-/* ---------- small coloured file marks ---------- */
-static void badge(const WCHAR *name, int x, int y, int h)
-{
-    static const struct { const WCHAR *ext, *s; COLORREF c; } b[] = {
-        { L"js mjs cjs", L"JS", RGB(203,203,65) }, { L"jsx tsx", L"\x269B", RGB(81,154,186) }, { L"ts mts", L"TS", RGB(81,154,186) }, { L"cs csx", L"C#", RGB(81,154,186) }, { L"html htm", L"<>", RGB(227,121,51) },
-        { L"css scss less", L"#", RGB(81,154,186) }, { L"json jsonc", L"{}", RGB(203,203,65) }, { L"php phtml", L"php", RGB(160,116,196) }, { L"py pyw", L"PY", RGB(81,154,186) }, { L"md markdown", L"M\x2193", RGB(81,154,186) },
-        { L"c h", L"C", RGB(81,154,186) }, { L"cpp cc hpp cxx", L"C+", RGB(81,154,186) }, { L"java", L"J", RGB(204,62,68) }, { L"sql db sqlite", L"DB", RGB(245,83,133) }, { L"ps1 psm1", L">_", RGB(81,154,186) }, { L"bat cmd sh bash", L">_", RGB(141,193,73) },
-        { L"xml svg xaml csproj config", L"</>", RGB(227,121,51) }, { L"png jpg jpeg gif ico webp bmp", L"\x25A3", RGB(160,116,196) }, { L"yml yaml toml ini env", L"!", RGB(160,116,196) }, { L"zip rar 7z gz", L"zip", RGB(204,62,68) }, { L"rs", L"R", RGB(227,121,51) }, { L"go", L"GO", RGB(81,154,186) }, { L"dart", L"D", RGB(81,154,186) }, { L"exe dll", L"\x25A0", RGB(140,140,140) }, { 0, 0, 0 } };
-    const WCHAR *dot = name ? wcsrchr(name, '.') : 0; int i;
-    if (dot) for (i = 0; b[i].ext; i++) if (list_has(b[i].ext, dot + 1, lstrlenW(dot + 1), 1)) { text(F_BADGE, b[i].c, x - S(4), y, S(24), h, b[i].s, -1, DT_CENTER | DT_NOCLIP); return; }
-    text(F_BADGE, C_DIM, x - S(4), y, S(24), h, L"\x2261", 1, DT_CENTER);
-}
+#include "icons.c"
 
 static void draw_field(int i, int x, int y, int w, int h)
 {
@@ -169,15 +159,16 @@ static const WCHAR *doc_name(Doc *d) { static WCHAR s[4][40]; static int k; if (
 
 static void draw_title(void)
 {
-    int h = S(30), x = S(34), i, bw = S(46); WCHAR t[300]; COLORREF ink2 = active ? C_TEXT : C_DIM;
+    int h = S(30), x = S(34), i, bw = S(46), more = 0; WCHAR t[300]; COLORREF ink2 = active ? C_TEXT : C_DIM;
     box(0, 0, W, h, active ? C_TITLE : RGB(50,50,51));
     if (icon16) DrawIconEx(back, S(10), (h - S(16)) / 2, icon16, S(16), S(16), 0, 0, DI_NORMAL);
     for (i = 0; i < 8; i++) {
         int w = width(F_UI, menuNames[i], -1) + S(16);
-        if (x + w > W - 3 * bw) { menuX[i] = -1; continue; }
+        if (more || x + w + (i < 7 ? S(30) : 0) > W - 3 * bw) { more = 1; menuX[i] = -1; continue; }
         if (zone(x, 0, w, h, Z_MENU, i) || menuOpen == i) blend(x, S(3), w, h - S(6), C_WHITE, 26);
         text(F_UI, ink2, x, 0, w, h, menuNames[i], -1, DT_CENTER); menuX[i] = x; x += w;
     }
+    if (more) { if (zone(x, 0, S(30), h, Z_MENU, 8)) blend(x, S(3), S(30), h - S(6), C_WHITE, 26); tip(L"More menus"); glyph(F_TINY, ink2, x, 0, S(30), h, 0xE712); menuX[8] = x; x += S(30); }
     _snwprintf(t, 300, L"%s%s%s%sKlyntiq", D && dirty(D) ? L"\x25CF " : L"", D ? doc_name(D) : L"", D ? L" - " : L"", *root ? leaf(root) : L""); t[299] = 0;
     if (*root) { int n = lstrlenW(t) - 7; memmove(t + n + 3, t + n, 16); t[n] = ' '; t[n + 1] = '-'; t[n + 2] = ' '; }
     if (setOn) lstrcpyW(t, L"Settings - Klyntiq");
@@ -185,7 +176,7 @@ static void draw_title(void)
     for (i = 0; i < 3; i++) {
         int bx = W - (3 - i) * bw, on = zone(bx, 0, bw, h, Z_MIN + i, 0);
         if (on) { if (i == 2) box(bx, 0, bw, h, RGB(232,17,35)); else blend(bx, 0, bw, h, C_WHITE, 26); }
-        glyph(F_TINY, on && i == 2 ? C_WHITE : ink2, bx, 0, bw, h, i == 0 ? 0xE921 : i == 2 ? 0xE8BB : IsZoomed(wnd) ? 0xE923 : 0xE922);
+        { WCHAR q = i == 0 ? 0xE921 : i == 2 ? 0xE8BB : IsZoomed(wnd) ? 0xE923 : 0xE922; text(F_TINY, on && i == 2 ? C_WHITE : ink2, bx, 0, bw, h, &q, 1, DT_CENTER); }
     }
 }
 
@@ -198,7 +189,7 @@ static void draw_activity(int y, int h)
         int by = i < 4 ? y + i * s : y + h - s, on = i < 4 && ((i == 0 && sideOn && view == V_FILES) || (i == 1 && sideOn && view == V_SEARCH)), over;
         if (i == 4 && h < 5 * s) break;
         over = zone(0, by, s, s, Z_CMD, i < 4 ? a[i].cmd : C_SETTINGS); tip(i < 4 ? a[i].tip : L"Settings (Ctrl+,)");
-        glyph(F_ICON, on || over ? C_WHITE : RGB(133,133,133), 0, by, s, s, i < 4 ? a[i].code : 0xE713);
+        shape(icon_path(i < 4 ? a[i].code : 0xE713), on || over ? C_WHITE : RGB(140,140,140), (s - S(24)) / 2, by + (s - S(24)) / 2, S(24));
         if (on) box(0, by, S(2), s, C_WHITE);
         if (!i) { int q, k = 0; WCHAR t[12]; for (q = 0; q < nDocs; q++) k += dirty(docs[q]) && (docs[q]->path || docs[q]->nL > 1 || docs[q]->L[0].n); if (k) { int bw; _snwprintf(t, 12, L"%d", k); bw = width(F_SMALL, t, -1) + S(8); if (bw < S(16)) bw = S(16); box(s - S(6) - bw, by + S(25), bw, S(15), C_STATUS); text(F_SMALL, C_WHITE, s - S(6) - bw, by + S(25), bw, S(15), t, -1, DT_CENTER); } }
     }
@@ -216,15 +207,15 @@ static void draw_status(int y, int h)
     box(0, y, W, h, *root ? C_STATUS : RGB(104,33,122)); zone(0, y, W, h, Z_DEAD, 0);
     if (D) {
         x = stat(x, y, h, langs[D->lang].name, 0, L"Choose the language");
-        x = stat(x, y, h, D->eol == LF ? L"LF" : L"CRLF", 1, L"Change the line endings");
-        x = stat(x, y, h, enc[D->enc], 2, L"Change the encoding used to save");
-        _snwprintf(s, 80, D->spaces ? L"Spaces: %d" : L"Tab Size: %d", D->tab); x = stat(x, y, h, s, 3, L"Change the indentation");
+        if (W > S(720)) x = stat(x, y, h, D->eol == LF ? L"LF" : L"CRLF", 1, L"Change the line endings");
+        if (W > S(720)) x = stat(x, y, h, enc[D->enc], 2, L"Change the encoding used to save");
+        _snwprintf(s, 80, D->spaces ? L"Spaces: %d" : L"Tab Size: %d", D->tab); if (W > S(560)) x = stat(x, y, h, s, 3, L"Change the indentation");
         for (i = 0; i < D->nCur; i++) { int n; if (has_sel(D->cur + i) && lo(D->cur + i).l == hi(D->cur + i).l) { n = hi(D->cur + i).c - lo(D->cur + i).c; sel += n; } else if (has_sel(D->cur + i)) { Pos a = lo(D->cur + i), b = hi(D->cur + i); int k; sel += D->L[a.l].n - a.c + b.c + 1; for (k = a.l + 1; k < b.l; k++) sel += D->L[k].n + 1; } }
         if (D->nCur > 1) _snwprintf(s, 80, L"%d cursors", D->nCur); else if (sel) _snwprintf(s, 80, L"Ln %d, Col %d (%d selected)", D->cur[0].p.l + 1, D->cur[0].p.c + 1, sel); else _snwprintf(s, 80, L"Ln %d, Col %d", D->cur[0].p.l + 1, D->cur[0].p.c + 1);
         x = stat(x, y, h, s, 4, L"Go to a line (Ctrl+G)");
         if (autoSave) x = stat(x, y, h, L"Auto Save", 5, L"Auto Save is on. Click to turn it off");
     }
-    if (server_on()) { if (srvLive()) _snwprintf(s, 80, L"Server: %d", srvPort); else lstrcpyW(s, L"PHP server"); x = stat(x, y, h, s, 6, L"The HTTP server is running. Click to stop it"); }
+    if (server_on()) { if (srvLive()) _snwprintf(s, 80, L"Serving %.30s :%d", leaf(srv_top()), srvPort); else _snwprintf(s, 80, L"PHP server :%d", srv_php()); x = stat(x, y, h, s, 6, L"The HTTP server is running. Click to stop it"); }
     if (GetTickCount() < noteUntil) text(F_SMALL, C_WHITE, S(10), y, x - S(20), h, note, -1, DT_END_ELLIPSIS);
     else text(F_SMALL, C_WHITE, S(10), y, x - S(20), h, D && D->path ? D->path : *root ? root : L"No folder opened", -1, DT_PATH_ELLIPSIS);
 }
@@ -269,13 +260,13 @@ static void draw_files(int x, int y, int w, int h)
             if (rowMoving && k == dropRow) { box(x, ry, w, row, C_PICK); frame(x, ry, w, row, C_FOCUS); }
         }
         { int g; for (g = 1; g < depth; g++) box(x + S(8) + (g - 1) * S(8) + S(8), ry, 1, row, RGB(64,64,64)); }
-        if (isDir) glyph(F_TINY, C_TEXT, dx, ry, S(16), row, nd && nd->open ? 0xE70D : 0xE76C); else badge(editing ? fields[FD_TREE].t : nd->name, dx + S(16), ry, row);
-        if (editing) draw_field(FD_TREE, dx + S(isDir ? 18 : 36), ry, x + w - S(6) - dx - S(isDir ? 18 : 36), row), clip(x, y, w, h);
+        if (isDir) { glyph(F_TINY, C_TEXT, dx - S(2), ry, S(16), row, nd && nd->open ? 0xE70D : 0xE76C); folder_icon(editing ? fields[FD_TREE].t : nd->name, nd && nd->open, dx + S(16), ry, row); } else badge(editing ? fields[FD_TREE].t : nd->name, dx + S(16), ry, row);
+        if (editing) draw_field(FD_TREE, dx + S(36), ry, x + w - S(6) - dx - S(36), row), clip(x, y, w, h);
         else {                                  /* a file with unsaved changes, and the folders above it, stand out */
-            int q, n, tw = x + w - S(8) - dx - S(isDir ? 18 : 38); *path = 0;
+            int q, n, tw = x + w - S(8) - dx - S(38); *path = 0;
             for (q = 0; q < nDocs; q++) if (docs[q]->path && dirty(docs[q]) && !docs[q]->gone) { if (!*path) node_path(nd, path); n = lstrlenW(path); if (!_wcsnicmp(docs[q]->path, path, n) && (isDir ? docs[q]->path[n] == '\\' : !docs[q]->path[n])) unsaved = 1; }
             if (*cutPath) { node_path(nd, path); if (!lstrcmpiW(path, cutPath)) unsaved = 2; }
-            text(F_UI, unsaved == 2 ? RGB(110,110,110) : unsaved ? RGB(226,192,141) : C_TEXT, dx + S(isDir ? 18 : 38), ry, tw - (unsaved == 1 ? S(16) : 0), row, nd->name, -1, DT_END_ELLIPSIS);
+            text(F_UI, unsaved == 2 ? RGB(110,110,110) : unsaved ? RGB(226,192,141) : C_TEXT, dx + S(38), ry, tw - (unsaved == 1 ? S(16) : 0), row, nd->name, -1, DT_END_ELLIPSIS);
             if (unsaved == 1) glyph(F_SMALL, RGB(226,192,141), x + w - S(26), ry, S(14), row, 0x25CF);
         }
     }
@@ -329,9 +320,10 @@ static void draw_search(int x, int y, int w, int h)
 static int tab_w(Doc *d) { int w = width(F_UI, doc_name(d), -1) + S(66); return w < S(120) ? S(120) : w > S(260) ? S(260) : w; }
 static void draw_tabs(int x, int y, int w, int h)
 {
-    int i, tx, total = 0, tools = S(110);
+    int i, tx, total = 0, tools = S(110); static int lastW;
     box(x, y, w, h, C_TABS); tabBar = rc(x, y, w - tools, h); zone(x, y, w, h, Z_TABS, 0);
     for (i = 0; i < nDocs; i++) total += tab_w(docs[i]);
+    if (w != lastW && D) { int at = 0; lastW = w; for (i = 0; docs[i] != D; i++) at += tab_w(docs[i]); if (at + tab_w(D) - tabX > w - tools) tabX = at + tab_w(D) - w + tools; if (at < tabX) tabX = at; }      /* the open file stays in view */
     if (tabX > total - (w - tools)) tabX = total - (w - tools); if (tabX < 0) tabX = 0;
     clip(x, y, w - tools, h); tx = x - tabX;
     for (i = 0; i < nDocs; i++) {
@@ -474,18 +466,17 @@ static void draw_text(int x, int y, int w, int h)
 
 static void draw_find(void)
 {
-    int w = S(420), x = ed.right - w - S(8), y = ed.top, h = S(replOn ? 66 : 34), i, cur = 0; WCHAR t[60];
-    if (x < ed.left) x = ed.left; if (x + w > W) w = W - x;
+    int room = ed.right - ed.left + gutterW - S(16), w = room < S(420) ? room : S(420), x = ed.right - w - S(8), y = ed.top, h = S(replOn ? 66 : 34), i, cur = 0, count = w > S(330), small = w < S(250), fw = w - S(count ? 250 : small ? 114 : 162), bx = x + fw + S(28); WCHAR t[60];
     shadow(x, y, w, h); box(x, y, w, h, C_SIDE); zone(x, y, w, h, Z_DEAD, 1);
     if (zone(x + S(3), y + S(3), S(18), h - S(6), Z_FEXPAND, 0)) blend(x + S(3), y + S(3), S(18), h - S(6), C_WHITE, 26); tip(L"Show or hide replace (Ctrl+H)"); glyph(F_TINY, C_TEXT, x + S(3), y, S(18), h, replOn ? 0xE70D : 0xE76C);
-    draw_field(FD_FIND, x + S(24), y + S(4), S(170), S(26));
-    icon_button(x + S(198), y + S(6), S(22), 'A', Z_OPT, 0, L"Match case", optCase, 0); icon_button(x + S(222), y + S(6), S(22), 'w', Z_OPT, 1, L"Whole words only", optWord, 0);
+    draw_field(FD_FIND, x + S(24), y + S(4), fw, S(26));
+    if (!small) { icon_button(bx, y + S(6), S(22), 'A', Z_OPT, 0, L"Match case", optCase, 0); icon_button(bx + S(24), y + S(6), S(22), 'w', Z_OPT, 1, L"Whole words only", optWord, 0); }
     if (nFound) { Pos p = lo(D->cur); for (i = 0; i < nFound; i++) if (!cmp(found[i], p)) { cur = i + 1; break; } if (cur && has_sel(D->cur)) _snwprintf(t, 60, L"%d of %d", cur, nFound); else _snwprintf(t, 60, L"%d found", nFound); } else lstrcpyW(t, L"No results");
-    text(F_SMALL, nFound || !fields[FD_FIND].n ? C_TEXT : RGB(244,135,113), x + S(250), y + S(4), S(88), S(26), t, -1, DT_END_ELLIPSIS);
-    icon_button(x + S(340), y + S(6), S(22), 0xE74A, Z_FPREV, 0, L"Previous match (Shift+Enter)", 0, F_TINY); icon_button(x + S(364), y + S(6), S(22), 0xE74B, Z_FNEXT, 0, L"Next match (Enter)", 0, F_TINY); icon_button(x + S(390), y + S(6), S(22), 0xE8BB, Z_FCLOSE, 0, L"Close (Esc)", 0, F_TINY);
+    if (count) text(F_SMALL, nFound || !fields[FD_FIND].n ? C_TEXT : RGB(244,135,113), bx + S(52), y + S(4), S(88), S(26), t, -1, DT_END_ELLIPSIS);
+    icon_button(x + w - S(80), y + S(6), S(22), 0xE74A, Z_FPREV, 0, L"Previous match (Shift+Enter)", 0, F_TINY); icon_button(x + w - S(56), y + S(6), S(22), 0xE74B, Z_FNEXT, 0, L"Next match (Enter)", 0, F_TINY); icon_button(x + w - S(30), y + S(6), S(22), 0xE8BB, Z_FCLOSE, 0, L"Close (Esc)", 0, F_TINY);
     if (replOn) {
-        draw_field(FD_REPL, x + S(24), y + S(36), S(170), S(26)); 
-        for (i = 0; i < 2; i++) { int bx = x + S(198) + i * S(66), bw = i ? S(82) : S(62), over = zone(bx, y + S(36), bw, S(26), i ? Z_FALL : Z_FREPL, 0); tip(i ? L"Replace every match (Ctrl+Alt+Enter)" : L"Replace this match (Enter)"); box(bx, y + S(36), bw, S(26), over ? RGB(17,119,187) : RGB(14,99,156)); text(F_SMALL, C_WHITE, bx, y + S(36), bw, S(26), i ? L"Replace All" : L"Replace", -1, DT_CENTER); }
+        if (fw > w - S(small ? 122 : 180)) fw = w - S(small ? 122 : 180); draw_field(FD_REPL, x + S(24), y + S(36), fw, S(26));
+        for (i = 0; i < 2; i++) { int bx = x + fw + S(28) + i * S(small ? 46 : 66), bw = small ? S(42) : i ? S(82) : S(62), over = zone(bx, y + S(36), bw, S(26), i ? Z_FALL : Z_FREPL, 0); tip(i ? L"Replace every match (Ctrl+Alt+Enter)" : L"Replace this match (Enter)"); box(bx, y + S(36), bw, S(26), over ? RGB(17,119,187) : RGB(14,99,156)); text(F_SMALL, C_WHITE, bx, y + S(36), bw, S(26), i ? (small ? L"All" : L"Replace All") : small ? L"One" : L"Replace", -1, DT_CENTER); }
     }
 }
 
@@ -507,12 +498,14 @@ static void draw_suggest(void)
 static void draw_welcome(int x, int y, int w, int h)
 {
     static const struct { int cmd, g; const WCHAR *s, *keys; } a[] = { { C_NEW, 0xE7C3, L"New File", L"Ctrl+N" }, { C_OPEN, 0xE8E5, L"Open File...", L"Ctrl+O" }, { C_OPENDIR, 0xE8B7, L"Open Folder...", L"Ctrl+K Ctrl+O" }, { C_QUICK, 0xE721, L"Go to File...", L"Ctrl+P" }, { C_PALETTE, 0xE713, L"All Commands", L"Ctrl+Shift+P" } };
-    int i, cx = x + (w - S(560)) / 2, y0 = y + h / 2 - S(170), row = S(26);
+    int i, wide = w > S(600), cx = x + (w - S(wide ? 560 : 260)) / 2, y0 = y + h / 2 - S(wide ? 170 : 220), row = S(26), rx, ry, rw;
     box(x, y, w, h, C_EDIT); zone(x, y, w, h, Z_DEAD, 2); if (cx < x + S(24)) cx = x + S(24); if (y0 < y + S(16)) y0 = y + S(16);
     text(F_BIG, C_TEXT, cx, y0, w, S(48), L"Klyntiq", -1, 0); text(F_UI, C_DIM, cx + S(2), y0 + S(48), w - S(30), S(22), L"Small, fast code editor", -1, 0); y0 += S(92);
-    text(F_UI, C_TEXT, cx + S(2), y0, S(200), row, L"Start", -1, 0); text(F_UI, C_TEXT, cx + S(302), y0, S(200), row, L"Recent folders", -1, 0); y0 += row;
-    for (i = 0; i < 5; i++) { int on = zone(cx, y0 + i * row, S(260), row, Z_CMD, a[i].cmd); glyph(F_ICON, RGB(55,148,255), cx, y0 + i * row, S(20), row, a[i].g); text(F_UI, on ? RGB(120,180,255) : RGB(55,148,255), cx + S(28), y0 + i * row, S(140), row, a[i].s, -1, 0); text(F_SMALL, C_DIM, cx + S(150), y0 + i * row, S(106), row, a[i].keys, -1, 0); }
-    if (cx + S(330) < x + w) { for (i = 0; i < nRecent && i < 6; i++) { int on = zone(cx + S(300), y0 + i * row, x + w - cx - S(310) < S(260) ? x + w - cx - S(310) : S(260), row, Z_RECENT, i), nw = width(F_UI, leaf(recent[i]), -1); tip(recent[i]); text(F_UI, on ? RGB(120,180,255) : RGB(55,148,255), cx + S(302), y0 + i * row, S(250), row, leaf(recent[i]), -1, DT_END_ELLIPSIS); text(F_SMALL, C_DIM, cx + S(312) + nw, y0 + i * row, S(250) - nw, row, recent[i], -1, DT_PATH_ELLIPSIS); } if (!nRecent) text(F_UI, C_DIM, cx + S(302), y0, S(250), row, L"None yet", -1, 0); }
+    text(F_UI, C_TEXT, cx + S(2), y0, S(200), row, L"Start", -1, 0); rx = wide ? cx + S(300) : cx; ry = wide ? y0 : y0 + 6 * row + S(14); rw = x + w - rx - S(10); if (rw > S(260)) rw = S(260); y0 += row;
+    if (ry + 2 * row < y + h) text(F_UI, C_TEXT, rx + S(2), ry, S(200), row, L"Recent folders", -1, 0); ry += row;
+    for (i = 0; i < 5; i++) { int on = zone(cx, y0 + i * row, S(260), row, Z_CMD, a[i].cmd); glyph(F_ICON, RGB(55,148,255), cx, y0 + i * row, S(20), row, a[i].g); text(F_UI, on ? RGB(120,180,255) : RGB(55,148,255), cx + S(28), y0 + i * row, S(140), row, a[i].s, -1, 0); if (cx + S(260) < x + w) text(F_SMALL, C_DIM, cx + S(150), y0 + i * row, S(106), row, a[i].keys, -1, 0); }
+    for (i = 0; i < nRecent && i < 6 && ry + (i + 1) * row < y + h; i++) { int on = zone(rx, ry + i * row, rw, row, Z_RECENT, i), nw = width(F_UI, leaf(recent[i]), -1); tip(recent[i]); folder_icon(L"", 0, rx + S(2), ry + i * row, row); text(F_UI, on ? RGB(120,180,255) : RGB(55,148,255), rx + S(28), ry + i * row, rw - S(28), row, leaf(recent[i]), -1, DT_END_ELLIPSIS); text(F_SMALL, C_DIM, rx + S(38) + nw, ry + i * row, rw - S(38) - nw, row, recent[i], -1, DT_PATH_ELLIPSIS); }
+    if (!nRecent && ry + row < y + h) text(F_UI, C_DIM, rx + S(2), ry, S(250), row, L"None yet", -1, 0);
 }
 
 /* ---------- terminal ---------- */
@@ -590,7 +583,7 @@ static void render(void)
     if (setOn) { draw_settings(); draw_tip(); GdiFlush(); stale = 0; return; }
     draw_activity(y, h); draw_status(H - sh, sh);
     if (sideOn) {
-        int sw = sideW; if (sw > W - x - S(200)) sw = W - x - S(200); if (sw < S(120)) sw = S(120);
+        int sw = sideW; if (sw > W - x - S(200)) sw = W - x - S(200); if (W < S(620) && sw > W * 2 / 5) sw = W * 2 / 5; if (sw < S(120)) sw = S(120);
         box(x, y, sw, h, C_SIDE); zone(x, y, sw, h, Z_DEAD, 6); if (view == V_FILES) draw_files(x, y, sw, h); else draw_search(x, y, sw, h);
         x += sw; zone(x - S(3), y, S(6), h, Z_SPLIT, 0); if (hot.id == Z_SPLIT) box(x - S(2), y, S(3), h, C_FOCUS);
     }

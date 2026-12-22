@@ -1,6 +1,6 @@
 # Klyntiq
 
-A small, fast code editor for Windows that looks and works like VS Code. Written in pure C with the Windows API: 0.3 MB, about 8 MB of RAM, no internet needed.
+A small, fast code editor for Windows that looks and works like VS Code. Written in pure C with the Windows API: 0.4 MB, about 8 MB of RAM, no internet needed.
 
 ![Klyntiq](screenshot.png)
 
@@ -12,7 +12,7 @@ Download this repo and run `install.bat`. The first time, it downloads the Tiny 
 
 - File explorer: new, rename, duplicate, cut, copy, paste, drag to move, and delete to the Recycle Bin. `Ctrl+Z` takes back a rename or a move. Typing `css/site.css` as a new name also makes the folder
 - **Auto Save** in the File menu saves one second after you stop typing
-- **HTTP server**: the globe button next to Run, `Ctrl+F5`, or right-click a file or folder. Pages open from `http://localhost` and reload when you save. `.php` files use your PHP. Only this PC can open them, and hidden files like `.env` are never sent
+- **HTTP server**: the globe button next to Run, `Ctrl+F5`, or right-click a file or folder. Only that folder is served, never the whole project. Pages open from `http://localhost` (http, not https) and reload when you save. `.php` files use your PHP. Only this PC can open them, and hidden files like `.env` are never sent
 - Full-screen settings (`Ctrl+,`) with sections for files, editor, appearance, server, shortcuts and uninstall
 - Tabs with unsaved marks. Unsaved text survives closing the editor
 - Find and replace in the file and in all project files, with match case and whole words
@@ -34,6 +34,7 @@ Not included: extensions, debugger, Git view, language servers, folding, split v
 | `src/lang.c` | Colouring and formatting |
 | `src/files.c` | Reading folders, search, Windows dialogs |
 | `src/tree.c` | File explorer: new, rename, move, copy, delete |
+| `src/icons.c` | Icons, drawn from lines and shapes |
 | `src/server.c` | HTTP server |
 | `src/settings.c` | Settings page |
 | `src/term.c` | Terminal |

@@ -106,7 +106,7 @@ static void handle(Sock s, char *req, char *lower)
 static DWORD WINAPI serve_one(void *arg)
 {
     Sock s = (Sock)arg; char *b = malloc(16384); int n = 0, k, i, wait = 10000; wsOpt(s, 0xFFFF, 0x1006, &wait, 4); wsOpt(s, 0xFFFF, 0x1005, &wait, 4);
-    while (n < 8190 && (k = wsRecv(s, b + n, 8190 - n, 0)) > 0) { n += k; b[n] = 0; if (strstr(b, "\r\n\r\n")) break; } b[n] = 0;
+    while (n < 8190 && (k = wsRecv(s, b + n, 8190 - n, 0)) > 0) { n += k; b[n] = 0; if (b[0] == 0x16) { PostMessageW(wnd, WM_APP + 20, 0, 0); wsClose(s); free(b); return 0; } if (strstr(b, "\r\n\r\n")) break; } b[n] = 0;
     if (strstr(b, "\r\n\r\n")) { for (i = 0; i <= n; i++) b[8192 + i] = b[i] >= 'A' && b[i] <= 'Z' ? b[i] + 32 : b[i]; handle(s, b, b + 8192); }
     wsShut(s, 1); while (wsRecv(s, b, 8000, 0) > 0) ; wsClose(s); free(b); return 0;
 }
@@ -126,6 +126,8 @@ static Sock take_port(int *port)                /* the wanted port, or the next 
     return 0;
 }
 static int srvLive(void) { return listener != 0; }
+static int srv_php(void) { return phpPort; }
+static const WCHAR *srv_top(void) { return srvRoot; }
 static int server_on(void) { return listener || (phpTerm && term_by(phpTerm)); }
 static void stop_server(void)
 {
@@ -137,23 +139,29 @@ static void saved_file(const WCHAR *p) { if (listener && under(p, srvRoot)) Inte
 static void show_url(int port, const WCHAR *top, const WCHAR *path, int wait)
 {
     char u[4 * PATHS]; const WCHAR *r = path + lstrlenW(top); while (*r == '\\') r++; url_part(r, u, sizeof u); _snwprintf(openUrl, 3 * PATHS, L"http://localhost:%d/%S%s", port, u, *r && is_dir(path) ? L"/" : L""); openUrl[3 * PATHS - 1] = 0;
-    if (wait) SetTimer(wnd, T_URL, 900, 0); else if (!testing && !shell_open(0, openUrl, 0)) say(L"Could not open the browser. The address is %.200s", openUrl); else say(L"Serving %.200s", openUrl);
+    if (wait) SetTimer(wnd, T_URL, 900, 0); else if (!testing && !shell_open(0, openUrl, 0)) say(L"Could not open the browser. The address is %.200s", openUrl); else say(L"Serving the folder %.60s at %.200s", leaf(top), openUrl);
 }
-static void open_served(const WCHAR *path)      /* a file, or a folder which then becomes the top of the site */
+/* The top of the site for a file: its own folder, or the folder above it that has the start page, so a page in "pages" still finds "../css". The folder with all your projects is not used. */
+static void site_of(const WCHAR *file, WCHAR *top)
+{
+    static const WCHAR *start[] = { L"index.html", L"index.htm", L"index.php" }; WCHAR d[PATHS], q[PATHS]; int i; folder_of(file, top); lstrcpyW(d, top);
+    while (*root && under(d, root)) { for (i = 0; i < 3; i++) if (join(q, d, start[i]) && is_file(q)) { lstrcpyW(top, d); break; } if (!lstrcmpiW(d, root)) break; lstrcpyW(q, d); folder_of(q, d); if (!lstrcmpiW(q, d)) break; }
+}
+static void open_served(const WCHAR *path)      /* a file, or a folder which then is the top of the site */
 {
     WCHAR top[PATHS], p[PATHS], php[PATHS], q[3 * PATHS], c[4 * PATHS], *f; int dir = is_dir(path), port, isPhp; const WCHAR *e = wcsrchr(leaf(path), '.');
     lstrcpynW(p, path, PATHS); if (!dir && !is_file(p)) { say(L"Save the file first."); return; }
     isPhp = dir ? join(q, p, L"index.php") && is_file(q) && !(join(q, p, L"index.html") && is_file(q)) : e && !lstrcmpiW(e, L".php");
-    if (dir) lstrcpyW(top, p); else if (*root && under(p, root)) lstrcpyW(top, root); else folder_of(p, top);
+    if (dir) lstrcpyW(top, p); else site_of(p, top);
     if (isPhp) {                                /* PHP needs its own server, shown in the terminal */
         if (!SearchPathW(0, L"php.exe", 0, PATHS, php, &f)) { lstrcpyW(php, L"C:\\xampp\\php\\php.exe"); if (!is_file(php)) { say(L"PHP was not found. Install PHP to serve .php files."); return; } }
-        if (phpTerm && term_by(phpTerm) && (dir ? !lstrcmpiW(phpRoot, top) : under(p, phpRoot))) { show_url(phpPort, phpRoot, p, 0); return; }
+        if (phpTerm && term_by(phpTerm) && !lstrcmpiW(phpRoot, top)) { show_url(phpPort, phpRoot, p, 0); return; }
         if (phpTerm) { int i; for (i = 0; i < nTerms; i++) if (terms[i]->id == phpTerm) { close_term(i); break; } phpTerm = 0; }
         port = portWanted + 100; { Sock s = take_port(&port); if (!s) { say(L"No free port was found for the server."); return; } wsClose(s); }
         lstrcpyW(phpRoot, top); phpPort = port; _snwprintf(c, 4 * PATHS, L"cmd.exe /s /k \"\"%s\" -S 127.0.0.1:%d -t \"%s\"\"", php, port, top); c[4 * PATHS - 1] = 0;
         phpTerm = open_terminal(c, top, L"PHP server", 0); if (phpTerm) { focusAt = D ? AT_TEXT : AT_NONE; show_url(port, top, p, 1); } return;
     }
-    if (!listener || (dir ? lstrcmpiW(srvRoot, top) : !under(p, srvRoot))) {
+    if (!listener || lstrcmpiW(srvRoot, top)) {
         srvRoot = dup(top);                     /* the old text may still be read by a page being sent, so it is not freed */
         if (!listener) { Sock s; port = portWanted; s = take_port(&port); if (!s) { say(L"No free port was found for the server."); return; } srvPort = port; if (!liveGen) liveGen = (GetTickCount() & 0xFFFFFF) + 1; listener = s; start_thread(serve, (void *)s); }
     }
