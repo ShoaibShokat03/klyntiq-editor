@@ -355,10 +355,10 @@ static void draw_search(int x, int y, int w, int h)
 }
 
 /* ---------- start or stop the server, and its port ---------- */
-static int server_w(int room) { return room < S(300) ? S(30) : (room < S(460) ? S(28) : S(66)) + S(72) + ((D && D->lang == N_LANGS - 1 ? site_port() : server_on()) ? S(34) : 0); }
+static int server_w(int room) { return room < S(300) ? S(30) : (room < S(460) ? S(28) : S(66)) + S(72) + ((D && D->lang == L_ASAAN ? site_port() : server_on()) ? S(34) : 0); }
 static void draw_server(int x, int y, int room)
 {
-    int site = D && D->lang == N_LANGS - 1, on = site ? site_port() : server_on(), stop = site ? C_STOP : C_STOPSERVE, h = S(26), a = room < S(460) ? S(28) : S(66), ox, ov, whole = room >= S(300); const WCHAR *start = site ? L"Start the website (F5) and open it in the browser" : L"Start the HTTP server and open this in the browser (Ctrl+F5)", *end = site ? L"Stop the website (Shift+F5)" : L"Stop the HTTP server"; WCHAR s[12]; COLORREF tone = on ? RGB(244,135,113) : RGB(137,209,133);
+    int site = D && D->lang == L_ASAAN, on = site ? site_port() : server_on(), stop = site ? C_STOP : C_STOPSERVE, h = S(26), a = room < S(460) ? S(28) : S(66), ox, ov, whole = room >= S(300); const WCHAR *start = site ? L"Start the website (F5) and open it in the browser" : L"Start the HTTP server and open this in the browser (Ctrl+F5)", *end = site ? L"Stop the website (Shift+F5)" : L"Stop the HTTP server"; WCHAR s[12]; COLORREF tone = on ? RGB(244,135,113) : RGB(137,209,133);
     if (!whole) { icon_button(x, y, h, on ? G_STOP : 0xE774, Z_CMD, on ? stop : C_SERVE, on ? end : start, 0, F_ICON); return; }
     if (on) { icon_button(x, y, h, G_OUT, Z_CMD, C_SERVE, L"Open in the browser (Ctrl+F5)", 0, F_ICON); x += S(34); }
     soft(x, y, a + S(72), h, S(6), C_GROUP, 255);
@@ -460,7 +460,7 @@ static void draw_text(int x, int y, int w, int h)
     tx = x + gutterW; right = x + w - bar - mapW; ed = rc(tx, y, right - tx, h); if (!dx[0] || dx[0] != cw) for (i = 0; i < 1024; i++) dx[i] = cw;
     zone(x, y, gutterW, h, Z_GUTTER, 0); zone(tx, y, right - tx, h, Z_TEXT, 0);
     first = (int)(D->sy / lh); last = (int)((D->sy + h) / lh); if (first < 0) first = 0; if (last >= D->nL) last = D->nL - 1;
-    states(D, last); find_brackets(); refind(); fi = first_found(first); ox = tx - (int)D->sx; web = langs[D->lang].mode == M_HTML || langs[D->lang].mode == M_XML || langs[D->lang].mode == M_MARK || langs[D->lang].mode == M_KEY || langs[D->lang].mode == M_PLAIN;
+    states(D, last); find_brackets(); refind(); fi = first_found(first); ox = tx - (int)D->sx; web = langs[D->lang].mode == M_HTML || langs[D->lang].mode == M_XML || langs[D->lang].mode >= M_MARK;
     if (D->nCur == 1) {                         /* mark the other places of the same word */
         if (has_sel(c0) && c0->a.l == c0->p.l) { w0 = D->L[c0->p.l].t + lo(c0).c; wn = hi(c0).c - lo(c0).c; wholeWord = 0; for (i = 0; i < wn && w0[i] == ' '; i++) ; if (i == wn || wn > 200) wn = 0; }
         else if (!has_sel(c0)) { word_at(D, c0->p, &wa, &wb); if (wb.c > wa.c && letter(D->L[wa.l].t[wa.c])) { w0 = D->L[wa.l].t + wa.c; wn = wb.c - wa.c; } }

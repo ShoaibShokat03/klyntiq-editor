@@ -1,29 +1,29 @@
 /* Languages: which file is what, colouring line by line, and simple formatting.
    lex() colours one line and returns the state the next line starts in, so only changed lines are looked at again. */
 
-enum { K_TEXT, K_WORD, K_FLOW, K_TYPE, K_FUNC, K_VAR, K_STR, K_NUM, K_REM, K_TAG, K_ATTR, K_ESC, K_HEAD, K_COUNT };
+enum { K_TEXT, K_WORD, K_FLOW, K_TYPE, K_FUNC, K_VAR, K_STR, K_NUM, K_REM, K_TAG, K_ATTR, K_ESC, K_HEAD, K_GONE, K_COUNT };
 static const COLORREF ink[K_COUNT] = { RGB(212,212,212), RGB(86,156,214), RGB(197,134,192), RGB(78,201,176), RGB(220,220,170), RGB(156,220,254), RGB(206,145,120),
-    RGB(181,206,168), RGB(106,153,85), RGB(86,156,214), RGB(156,220,254), RGB(215,186,125), RGB(86,156,214) };
+    RGB(181,206,168), RGB(106,153,85), RGB(86,156,214), RGB(156,220,254), RGB(215,186,125), RGB(86,156,214), RGB(241,110,100) };
 
 enum { HASH = 1, SLASH = 2, BLOCK = 4, TICK = 8, TRIPLE = 16, DOLLAR = 32, NOCASE = 64, PREPROC = 128, REGEX = 256, DASH = 512, VERB = 1024, NOBACK = 2048, BRACES = 4096, ONEQUOTE = 8192, HOLES = 16384 };
-enum { M_CODE, M_HTML, M_XML, M_CSS, M_JSON, M_MARK, M_KEY, M_PLAIN };
+enum { M_CODE, M_HTML, M_XML, M_CSS, M_JSON, M_MARK, M_KEY, M_PLAIN, M_IGNORE, M_DIFF, M_LOG, M_ROWS };      /* from M_MARK on: no program code */
 typedef struct { const WCHAR *name, *ext; int mode, flags; const WCHAR *words, *flow, *rem, *names, *dbNames; } Lang;      /* names: ready-made functions, only for suggestions */
 
 #define JSW L"const let var function class extends implements interface type enum new this super true false null undefined typeof instanceof in of void delete async static get set public private protected readonly abstract declare namespace as is keyof number string boolean any unknown never object symbol"
 #define FLOW L"if else for while do switch case default break continue return try catch finally throw await yield import export from goto foreach"
 enum { L_PLAIN, L_CS, L_JS, L_TS, L_PHP, L_HTML, L_CSS, L_JSON, L_PY };
 static const Lang langs[] = {
-    { L"Plain Text", L"txt log", M_PLAIN, 0, L"", L"", 0 },
+    { L"Plain Text", L"txt", M_PLAIN, 0, L"", L"", 0 },
     { L"C#", L"cs csx", M_CODE, SLASH|BLOCK|PREPROC|VERB|BRACES, L"abstract as base bool byte char checked class const decimal delegate double enum event explicit extern false fixed float implicit in int interface internal is lock long namespace new null object operator out override params private protected public readonly record ref sbyte sealed short sizeof stackalloc static string struct this true typeof uint ulong unchecked unsafe ushort using var virtual void volatile async get set init partial where nameof dynamic required", FLOW L" when", L"//" },
-    { L"JavaScript", L"js jsx mjs cjs", M_CODE, SLASH|BLOCK|TICK|REGEX|BRACES, JSW, FLOW, L"//" },
-    { L"TypeScript", L"ts tsx mts", M_CODE, SLASH|BLOCK|TICK|REGEX|BRACES, JSW, FLOW, L"//" },
+    { L"JavaScript", L"js jsx mjs cjs es6", M_CODE, SLASH|BLOCK|TICK|REGEX|BRACES, JSW, FLOW, L"//" },
+    { L"TypeScript", L"ts tsx mts cts", M_CODE, SLASH|BLOCK|TICK|REGEX|BRACES, JSW, FLOW, L"//" },
     { L"PHP", L"php phtml", M_HTML, BRACES|DOLLAR|SLASH|HASH|BLOCK|NOCASE, L"function class extends implements interface trait abstract final public private protected static const var new clone echo print true false null this self parent array int float string bool void mixed callable iterable namespace use as instanceof global isset empty unset list fn match enum readonly and or xor", FLOW L" elseif endif endforeach endfor endwhile require require_once include include_once exit die", L"//" },
-    { L"HTML", L"html htm vue svelte", M_HTML, 0, L"", L"", L"<!--" },
-    { L"CSS", L"css scss less", M_CSS, BRACES, L"", L"", L"/*" },
-    { L"JSON", L"json jsonc webmanifest", M_JSON, SLASH|BLOCK|BRACES, L"true false null", L"", L"//" },
+    { L"HTML", L"html htm xhtml vue svelte astro hbs handlebars mustache ejs erb njk twig liquid jsp cshtml aspx", M_HTML, 0, L"", L"", L"<!--" },
+    { L"CSS", L"css scss sass less pcss styl", M_CSS, BRACES, L"", L"", L"/*" },
+    { L"JSON", L"json jsonc json5 webmanifest map ipynb geojson har arb avsc code-workspace babelrc eslintrc prettierrc", M_JSON, SLASH|BLOCK|BRACES, L"true false null", L"", L"//" },
     { L"Python", L"py pyw pyi", M_CODE, HASH|TRIPLE, L"def class lambda global nonlocal and or not in is True False None self cls int str float bool list dict set tuple bytes object", L"if elif else for while break continue return try except finally raise with as import from pass yield assert del async await match case", L"#" },
     { L"C", L"c h", M_CODE, SLASH|BLOCK|PREPROC|BRACES, L"auto char const double enum extern float inline int long register restrict short signed sizeof static struct typedef union unsigned void volatile bool true false NULL", L"if else for while do switch case default break continue return goto", L"//" },
-    { L"C++", L"cpp cc cxx hpp hxx ino", M_CODE, SLASH|BLOCK|PREPROC|BRACES, L"auto bool char class const constexpr delete double enum explicit extern false float friend inline int long mutable namespace new noexcept nullptr operator override private protected public short signed sizeof static struct template this true typedef typename union unsigned using virtual void volatile NULL", FLOW, L"//" },
+    { L"C++", L"cpp cc cxx c++ hpp hxx hh ipp tpp ino cu", M_CODE, SLASH|BLOCK|PREPROC|BRACES, L"auto bool char class const constexpr delete double enum explicit extern false float friend inline int long mutable namespace new noexcept nullptr operator override private protected public short signed sizeof static struct template this true typedef typename union unsigned using virtual void volatile NULL", FLOW, L"//" },
     { L"Java", L"java", M_CODE, SLASH|BLOCK|BRACES, L"abstract boolean byte char class const double enum extends final float implements instanceof int interface long native new null package private protected public record short static strictfp super synchronized this throws transient true false var void volatile String", FLOW, L"//" },
     { L"Kotlin", L"kt kts", M_CODE, SLASH|BLOCK|TRIPLE|BRACES, L"class object interface fun val var data sealed enum open override private public internal protected companion init constructor this super true false null is in as by lateinit suspend package", FLOW L" when", L"//" },
     { L"Dart", L"dart", M_CODE, SLASH|BLOCK|TRIPLE|BRACES, L"abstract class const dynamic enum extends extension external factory final implements is late library mixin new null operator part required static super this true false typedef var void with int double num bool String List Map Set Future async get set", FLOW L" on rethrow", L"//" },
@@ -32,15 +32,52 @@ static const Lang langs[] = {
     { L"SQL", L"sql", M_CODE, DASH|BLOCK|NOCASE|NOBACK, L"select from where insert into values update set delete create alter drop table index view database primary key foreign references not null default unique auto_increment and or in is like between exists join left right inner outer full on as group by order having limit offset union all distinct case when then else end int varchar text date datetime decimal begin commit rollback engine charset if", L"", L"--" },
     { L"PowerShell", L"ps1 psm1 psd1", M_CODE, HASH|DOLLAR|NOCASE|NOBACK|BRACES, L"function param filter class enum using begin process end", L"if elseif else for foreach while do until switch break continue return try catch finally throw exit in", L"#" },
     { L"Batch", L"bat cmd", M_PLAIN, 0, L"", L"", L"rem " },
-    { L"Shell", L"sh bash zsh", M_CODE, HASH|DOLLAR, L"echo export local readonly function source alias set unset cd test", L"if then elif else fi for in do done while until case esac break continue return exit", L"#" },
-    { L"XML", L"xml svg xaml csproj config manifest resx plist", M_XML, 0, L"", L"", L"<!--" },
+    { L"Shell", L"sh bash zsh ksh", M_CODE, HASH|DOLLAR, L"echo export local readonly function source alias set unset cd test", L"if then elif else fi for in do done while until case esac break continue return exit", L"#" },
+    { L"XML", L"xml svg xaml csproj vbproj fsproj vcxproj props targets nuspec config manifest resx plist xsd xsl xslt wsdl rss atom gpx kml storyboard xib axml dtd", M_XML, 0, L"", L"", L"<!--" },
     { L"YAML", L"yml yaml", M_KEY, HASH, L"true false null yes no", L"", L"#" },
-    { L"INI", L"ini toml env conf cfg properties gitignore editorconfig", M_KEY, HASH, L"true false", L"", L"#" },
-    { L"Markdown", L"md markdown", M_MARK, 0, L"", L"", 0 },
+    { L"INI", L"ini conf cfg cnf properties editorconfig desktop service inf reg url", M_KEY, HASH, L"true false", L"", L"#" },
+    { L"Markdown", L"md markdown mdx mdown mkd rmd", M_MARK, 0, L"", L"", 0 },
     { L"Asaan", L"an", M_CODE, SLASH|BLOCK|TRIPLE|BRACES|HOLES, L"let var fn class interface enum extends implements override private secret this super true false null async server page view api table of theme style state computed watch allow public fails test GET POST PUT PATCH DELETE int float decimal bool string bytes", L"if else for while in match break continue return try catch fail await import from export", L"//",
         L"heading text title link raw goTo print expect html sql PublicError db.all db.one db.insert db.run", L"all one insert run" },      /* new languages go to the end: the session file keeps their numbers */
+    { L"Env", L"env", M_KEY, HASH, L"true false", L"", L"#" },
+    { L"TOML", L"toml", M_KEY, HASH, L"true false", L"", L"#" },
+    { L"Git", L"gitignore gitattributes gitkeep dockerignore npmignore eslintignore prettierignore vercelignore gcloudignore hgignore", M_IGNORE, HASH, L"", L"", L"#" },
+    { L"Diff", L"diff patch rej", M_DIFF, 0, L"", L"", 0 },
+    { L"Log", L"log", M_LOG, 0, L"", L"", 0 },
+    { L"CSV", L"csv tsv", M_ROWS, 0, L"", L"", 0 },
+    { L"Database", L"db sqlite sqlite3 db3", M_ROWS, 0, L"", L"", 0 },
+    { L"Dockerfile", L"dockerfile containerfile", M_CODE, HASH|DOLLAR, L"AS as", L"FROM RUN CMD LABEL EXPOSE ENV ADD COPY ENTRYPOINT VOLUME USER WORKDIR ARG ONBUILD STOPSIGNAL HEALTHCHECK SHELL MAINTAINER", L"#" },
+    { L"Makefile", L"mk mak make", M_CODE, HASH|DOLLAR, L"PHONY SUFFIXES DEFAULT export unexport override define endef vpath", L"ifeq ifneq ifdef ifndef else endif include", L"#" },
+    { L"CMake", L"cmake", M_CODE, HASH|DOLLAR|NOCASE, L"cmake_minimum_required project add_executable add_library add_subdirectory add_custom_command add_custom_target add_definitions add_test target_link_libraries target_include_directories target_compile_options target_compile_definitions target_sources set unset option message find_package find_library find_path include include_directories link_directories install configure_file file string list math on off true false public private interface static shared required version languages", L"if elseif else endif foreach endforeach while endwhile function endfunction macro endmacro return break", L"#" },
+    { L"Ruby", L"rb rake gemspec ru", M_CODE, HASH, L"def class module self super nil true false and or not in alias undef attr_accessor attr_reader attr_writer private protected public new lambda proc require require_relative include extend puts print", L"if elsif else unless case when then while until for do end begin rescue ensure raise return break next redo retry yield", L"#" },
+    { L"Swift", L"swift", M_CODE, SLASH|BLOCK|TRIPLE|BRACES, L"actor any associatedtype class deinit enum extension fileprivate func import indirect init inout internal let mutating nonmutating open operator override private protocol public rethrows some static struct subscript super self Self typealias var weak unowned lazy final convenience required true false nil is as in Int Double Float Bool String Character Array Dictionary Set Optional Void Any", L"if else guard for while repeat switch case default break continue fallthrough return throw throws try catch do defer async await where", L"//" },
+    { L"Lua", L"lua luau", M_CODE, DASH, L"function local nil true false and or not self require print pairs ipairs type tostring tonumber table string math", L"if then elseif else end for in do while repeat until break return goto", L"--" },
+    { L"Perl", L"pl pm t", M_CODE, HASH|DOLLAR, L"my our local sub use no package require undef defined ref bless print printf say push pop shift unshift keys values each open close chomp join split map grep sort strict warnings and or not eq ne lt gt le ge cmp", L"if elsif else unless while until for foreach do last next redo return die eval", L"#" },
+    { L"R", L"r", M_CODE, HASH, L"function TRUE FALSE NULL NA NaN Inf library require c list matrix data.frame factor print paste", L"if else for while repeat in next break return", L"#" },
+    { L"Scala", L"scala sc sbt", M_CODE, SLASH|BLOCK|TRIPLE|BRACES, L"abstract class def enum extends extension final given implicit import lazy new null object override package private protected sealed super this trait true false type using val var with Int Long Double Float Boolean String Char Unit Any List Map Set Option Seq", L"if then else for while do match case try catch finally throw return yield end", L"//" },
+    { L"Groovy", L"groovy gradle gvy", M_CODE, SLASH|BLOCK|TRIPLE|BRACES, L"abstract as boolean byte char class def double enum extends final float implements import in instanceof int interface long new null package private protected public short static super this trait true false var void String pipeline agent stages stage steps environment post plugins dependencies repositories", FLOW, L"//" },
+    { L"Objective-C", L"m mm", M_CODE, SLASH|BLOCK|PREPROC|BRACES, L"interface implementation property protocol end class selector synthesize dynamic autoreleasepool synchronized self super nil Nil YES NO BOOL id instancetype nonatomic atomic strong weak copy assign readonly readwrite auto char const double enum extern float int long short signed sizeof static struct typedef union unsigned void NSString NSArray NSDictionary NSInteger", FLOW, L"//" },
+    { L"Elixir", L"ex exs", M_CODE, HASH|TRIPLE, L"def defp defmodule defstruct defmacro defimpl defprotocol alias import require use true false nil and or not in fn when", L"if else unless cond case do end for with receive after try rescue catch raise throw", L"#" },
+    { L"Haskell", L"hs", M_CODE, DASH|ONEQUOTE, L"module import qualified as hiding data type newtype class instance deriving where let in infix infixl infixr forall True False Int Integer Double Bool Char String Maybe Either IO", L"if then else case of do return", L"--" },
+    { L"Zig", L"zig", M_CODE, SLASH|BRACES, L"const var fn pub struct enum union error comptime inline extern export packed align test undefined null true false usize isize u8 u16 u32 u64 i8 i16 i32 i64 f32 f64 bool void type anytype and or", L"if else for while switch break continue return try catch defer errdefer orelse unreachable async await", L"//" },
+    { L"Solidity", L"sol", M_CODE, SLASH|BLOCK|BRACES, L"pragma solidity contract interface library abstract is using import struct enum event error modifier function constructor fallback receive mapping address bool string bytes bytes32 uint uint8 uint256 int int256 public private internal external view pure payable virtual override memory storage calldata constant immutable indexed returns true false this super new delete emit", L"if else for while do break continue return try catch revert require assert throw", L"//" },
+    { L"GraphQL", L"graphql gql", M_CODE, HASH|TRIPLE|BRACES, L"type input interface union enum scalar schema directive extend implements query mutation subscription fragment on true false null Int Float String Boolean ID", L"", L"#" },
+    { L"Protobuf", L"proto", M_CODE, SLASH|BLOCK|BRACES, L"syntax package import option message enum service rpc returns stream repeated optional required oneof map reserved extend extensions to max public weak true false double float int32 int64 uint32 uint64 sint32 sint64 fixed32 fixed64 bool string bytes", L"", L"//" },
+    { L"Prisma", L"prisma", M_CODE, SLASH|BRACES, L"model enum datasource generator type provider url env true false String Int BigInt Float Decimal Boolean DateTime Json Bytes id unique default relation map updatedAt now autoincrement uuid cuid", L"", L"//" },
+    { L"Terraform", L"tf tfvars hcl", M_CODE, HASH|SLASH|BLOCK|BRACES, L"resource data variable output module provider terraform locals backend required_providers required_version source version count depends_on lifecycle true false null string number bool list map set object any var local each self", L"for for_each in if dynamic", L"#" },
 };
 #define N_LANGS (sizeof langs / sizeof *langs)
+#define L_ASAAN 24
+#define L_DB 31
+static int lang_named(const WCHAR *name) { int i; for (i = 0; i < (int)N_LANGS; i++) if (!lstrcmpW(langs[i].name, name)) return i; return 0; }
+
+/* files that are known by their whole name */
+static const struct { const WCHAR *files, *lang; } known[] = {
+    { L"dockerfile containerfile", L"Dockerfile" }, { L"makefile gnumakefile", L"Makefile" }, { L"cmakelists.txt", L"CMake" }, { L"gemfile rakefile podfile vagrantfile fastfile brewfile", L"Ruby" }, { L"jenkinsfile", L"Groovy" }, { L"go.mod go.work", L"Go" },
+    { L".prettierrc .babelrc .eslintrc .stylelintrc .swcrc .jshintrc .watchmanconfig .firebaserc composer.lock pipfile.lock deno.lock bun.lock flake.lock", L"JSON" }, { L"cargo.lock poetry.lock uv.lock pdm.lock pipfile", L"TOML" }, { L".clang-format .clang-tidy .clangd .gemrc yarn.lock pubspec.lock procfile", L"YAML" },
+    { L".npmrc .yarnrc .nvmrc .gitconfig .gitmodules .editorconfig .htaccess .flake8 .pylintrc .coveragerc .curlrc .wgetrc config hosts requirements.txt constraints.txt", L"INI" }, { L".bashrc .bash_profile .bash_aliases .bash_logout .profile .zshrc .zprofile .zshenv .envrc gradlew pre-commit pre-push commit-msg post-merge", L"Shell" },
+    { L"commit_editmsg merge_msg tag_editmsg codeowners robots.txt", L"Git" }, { L"readme changelog contributing", L"Markdown" },
+};
 
 static int list_has(const WCHAR *list, const WCHAR *w, int n, int nocase)
 {
@@ -57,6 +94,9 @@ static int lang_of(const WCHAR *path)
     const WCHAR *dot, *name; int i;
     if (!path) return L_PLAIN;
     name = wcsrchr(path, '\\'); name = name ? name + 1 : path; dot = wcsrchr(name, '.');
+    for (i = 0; i < (int)(sizeof known / sizeof *known); i++) if (list_has(known[i].files, name, lstrlenW(name), 1)) return lang_named(known[i].lang);
+    if (!_wcsnicmp(name, L".env.", 5) || !_wcsnicmp(name, L".env-", 5)) return lang_named(L"Env");          /* .env.local, .env.production */
+    if (!_wcsnicmp(name, L"dockerfile.", 11) && lstrcmpiW(dot, L".dockerignore")) return lang_named(L"Dockerfile"); if (!_wcsnicmp(name, L"makefile.", 9)) return lang_named(L"Makefile");
     if (!dot) return L_PLAIN;
     for (i = 0; i < (int)N_LANGS; i++) if (list_has(langs[i].ext, dot + 1, lstrlenW(dot + 1), 1)) return i;
     return L_PLAIN;
@@ -64,7 +104,7 @@ static int lang_of(const WCHAR *path)
 
 /* every language's words in one small hash table, built on first use */
 typedef struct { const WCHAR *w; int n, lang, kind; } Word;
-static Word words[4096]; static BYTE wordsReady[32];
+static Word words[4096]; static BYTE wordsReady[N_LANGS];
 static unsigned hash_word(const WCHAR *w, int n, int lang) { unsigned h = lang * 7919; while (n--) { WCHAR c = *w++; if (c >= 'A' && c <= 'Z') c += 32; h = h * 31 + c; } return h & 4095; }
 static void add_words(int lang, const WCHAR *s, int kind)
 {
@@ -113,7 +153,7 @@ static int rich_text(int lang, int kind, int *in, const WCHAR *t, int i, int n, 
 {
     int s = i, k; if (t[i] == '\\' || (t[i] == '{' && hole_end(t, i + 1, n) >= 0)) return in_text(lang, t, i, n, o);
     if (kind == 7) {
-        if (letter(t[i])) { while (i < n && is_word(t[i])) i++; for (k = 0; k < (int)N_LANGS && lstrcmpW(langs[k].name, L"SQL"); k++) ; paint(o, s, i, word_kind(k, t + s, i - s) ? K_WORD : K_STR); return i; }
+        if (letter(t[i])) { while (i < n && is_word(t[i])) i++; k = lang_named(L"SQL"); paint(o, s, i, word_kind(k, t + s, i - s) ? K_WORD : K_STR); return i; }
         if (digit(t[i])) { while (i < n && (digit(t[i]) || t[i] == '.')) i++; paint(o, s, i, K_NUM); return i; }
     } else if (*in == 1 || (!*in && at_text(t, n, i, L"<!--"))) { *in = 1; if (at_text(t, n, i, L"-->")) { paint(o, i, i + 3, K_REM); *in = 0; return i + 3; } o[i] = K_REM; return i + 1; }
     else if (!*in && t[i] == '<' && i + 1 < n && (letter(t[i + 1]) || t[i + 1] == '/' || t[i + 1] == '!')) { i += 2; while (i < n && (is_word(t[i]) || t[i] == '-')) i++; paint(o, s, i, K_TAG); *in = 2; return i; }
@@ -169,7 +209,7 @@ static int code(int lang, int *mode, const WCHAR *t, int i, int n, BYTE *o, cons
         if ((f & DOLLAR) && c == '$') { i++; while (i < n && is_word(t[i])) i++; paint(o, s, i, K_VAR); last = 'a'; continue; }
         if (c == '@' && i + 1 < n && letter(t[i + 1])) { i++; while (i < n && is_word(t[i])) i++; paint(o, s, i, K_FUNC); last = 'a'; continue; }
         if (letter(c) || c == '$') {
-            int k, e; while (i < n && is_word(t[i])) i++;
+            int k, e; while (i < n && is_word(t[i])) i++; if (c == '$' && (f & DOLLAR) && i == s + 1 && i < n && t[i] == '#') while (++i < n && is_word(t[i])) ;      /* $# and $#list */
             k = last == '.' ? 0 : word_kind(lang, t + s, i - s);
             for (e = i; e < n && t[e] == ' '; e++) ;
             if (!k) k = e < n && t[e] == '(' ? K_FUNC : c >= 'A' && c <= 'Z' && last != '.' && !(f & NOCASE) ? K_TYPE : K_VAR;
@@ -278,13 +318,33 @@ static int lex(int lang, int st, const WCHAR *t, int n, BYTE *o)
         if (i < n && (t[i] == '#' || t[i] == ';')) { paint(o, i, n, K_REM); return 0; }
         if (i < n && t[i] == '[') { paint(o, i, n, K_TYPE); return 0; }
         for (s = i; s < n && t[s] != ':' && t[s] != '=' && t[s] != '#'; s++) ;
-        if (s < n && t[s] != '#') { paint(o, i, s, K_ATTR); i = s + 1; }
+        if (s < n && t[s] != '#') { paint(o, i, s, K_ATTR); if (at_text(t, n, i, L"export ")) paint(o, i, i + 6, K_WORD); i = s + 1; }
         for (; i < n; i++) {
+            if (t[i] == '$' && i + 1 < n && (t[i + 1] == '{' || letter(t[i + 1]))) { s = i++; if (t[i] == '{') { while (i < n && t[i] != '}') i++; if (i < n) i++; } else while (i < n && is_word(t[i])) i++; paint(o, s, i, K_VAR); i--; continue; }
             if (t[i] == '#' && i && t[i - 1] == ' ') { paint(o, i, n, K_REM); return 0; }
             if (t[i] == '"' || t[i] == '\'') { WCHAR q = t[i]; s = i++; while (i < n && t[i] != q) i++; paint(o, s, i < n ? i + 1 : n, K_STR); }
             else if (digit(t[i])) o[i] = K_NUM; else if (t[i] != ' ') o[i] = K_STR;
         }
         return 0;
+    case M_IGNORE:                              /* .gitignore: comments, ! brings back, * and ? stand for anything */
+        paint(o, 0, n, K_TEXT); if (n && t[0] == '#') { paint(o, 0, n, K_REM); return 0; } for (; i < n; i++) if ((t[i] == '!' && !i) || t[i] == '*' || t[i] == '?' || t[i] == '[' || t[i] == ']') o[i] = t[i] == '!' ? K_GONE : K_FLOW; else if (t[i] == '/') o[i] = K_WORD; return 0;
+    case M_DIFF:
+        paint(o, 0, n, at_text(t, n, 0, L"+++") || at_text(t, n, 0, L"---") || at_text(t, n, 0, L"diff ") || at_text(t, n, 0, L"index ") ? K_HEAD : at_text(t, n, 0, L"@@") ? K_TYPE : n && (t[0] == '+' || t[0] == '>') ? K_REM : n && (t[0] == '-' || t[0] == '<') ? K_GONE : K_TEXT); return 0;
+    case M_LOG:
+        paint(o, 0, n, K_TEXT);
+        while (i < n) {
+            s = i;
+            if (letter(t[i])) { while (i < n && is_word(t[i])) i++; if (at_text(t, n, s, L"http") && i < n && t[i] == ':') { while (i < n && t[i] != ' ' && t[i] != '"' && t[i] != ')') i++; paint(o, s, i, K_ATTR); } else if (list_has(L"error errors err fatal critical crit severe exception fail failed failure panic emerg alert", t + s, i - s, 1)) paint(o, s, i, K_GONE); else if (list_has(L"warn warning warnings", t + s, i - s, 1)) paint(o, s, i, K_ESC); else if (list_has(L"info notice success ok done passed", t + s, i - s, 1)) paint(o, s, i, K_TYPE); else if (list_has(L"debug trace verbose", t + s, i - s, 1)) paint(o, s, i, K_REM); }
+            else if (digit(t[i])) { while (i < n && (digit(t[i]) || ((t[i] == ':' || t[i] == '-' || t[i] == '.' || t[i] == '/' || t[i] == 'T') && i + 1 < n && digit(t[i + 1])))) i++; paint(o, s, i, K_NUM); }
+            else if (t[i] == '"') { i++; while (i < n && t[i] != '"') i++; if (i < n) i++; paint(o, s, i, K_STR); } else i++;
+        }
+        return 0;
+    case M_ROWS: {                              /* every column has its own colour. st: 1 in a quoted value that goes on in the next line, the column in the bits above */
+        static const BYTE inks[] = { K_ATTR, K_STR, K_NUM, K_FUNC, K_FLOW, K_TYPE, K_WORD }; int col = st >> 1 & 63, in = st & 1, a = 0, b = 0, c = 0, base = lang == L_DB; WCHAR sep;
+        if (base && (!n || t[0] == '#' || t[0] == 0x2500 || at_text(t, n, 0, L"Tables of "))) { paint(o, 0, n, n && t[0] == '#' ? K_HEAD : K_REM); return 0; }
+        for (s = 0; s < n; s++) { a += t[s] == ','; b += t[s] == ';'; c += t[s] == '\t'; } sep = base ? 0x2502 : c ? '\t' : b > a ? ';' : ',';
+        for (; i < n; i++) { if (!base && t[i] == '"' && (in || !i || t[i - 1] == sep || t[i - 1] == '"')) in = !in; if (t[i] == sep && !in) { o[i] = K_REM; col++; } else o[i] = inks[col % 7]; }
+        return in ? 1 | (col & 63) << 1 : 0; }
     }
     paint(o, 0, n, K_TEXT);
     if (g->rem && *g->rem == 'r') {                                     /* batch files */
@@ -327,7 +387,7 @@ static int format_doc(Doc *d)               /* 0: no rules for this language, -1
 {
     static const WCHAR voids[] = L"area base br col embed hr img input link meta param source track wbr";
     int i, mode = langs[d->lang].mode, web = mode == M_HTML || mode == M_XML, jsx = d->lang == L_JS || d->lang == L_TS, pending = 0;
-    if (!(langs[d->lang].flags & BRACES) && !web) return 0;
+    if (d->view || (!(langs[d->lang].flags & BRACES) && !web)) return 0;
     if (d->nL > 30000) return -1;
     begin(d, G_OTHER); states(d, d->nL); nOpen = 0;
     for (i = 0; i < d->nL; i++) {

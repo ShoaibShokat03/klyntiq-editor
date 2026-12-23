@@ -101,7 +101,7 @@ static void reveal(int centre)
     jump(); show_caret();
 }
 static void moved_caret(void) { tidy(D); D->groupKind = G_OTHER; sugOn = 0; reveal(0); }
-static void edited(void) { tidy(D); if (preview == D) preview = 0; reveal(0); SetTimer(wnd, T_IDLE, 1000, 0); }
+static void edited(void) { int i; if (D->view) for (i = 0; i < D->nCur; i++) { D->cur[i].a = fix(D, D->cur[i].a); D->cur[i].p = fix(D, D->cur[i].p); } tidy(D); if (preview == D) preview = 0; reveal(0); SetTimer(wnd, T_IDLE, 1000, 0); }
 static void glide(void) { limit_scroll(); SetTimer(wnd, T_GLIDE, 10, 0); }
 
 /* ---------- fields ---------- */
@@ -146,9 +146,15 @@ static void remove_doc(Doc *d)
     free_doc(d); redraw();
 }
 
+static int disk_stamp(const WCHAR *p, FILETIME *t);
+#include "dbview.c"
 static Doc *load(const WCHAR *path, int quiet)
 {
     BYTE *b; int n, enc, len; FILETIME ft; Doc *d; WCHAR *t, e[200];
+    if (is_database(path)) {
+        db_stamp(path, &ft); if (!(t = db_text(path, &len, e))) { if (!quiet) say(L"Could not read %.120s. %.150s", leaf(path), e); return 0; }
+        if (!(d = doc_from(t, len))) return 0; d->path = dup(path); d->stamp = ft; d->lang = L_DB; d->view = 1; return d;
+    }
     if (!(b = read_file(path, &n, &ft))) { if (!quiet) { DWORD code = GetLastError(); if (code == ERROR_FILE_TOO_LARGE) lstrcpyW(e, L"It is larger than 200 MB."); else error_text(code, e, 200); say(L"Could not open %.120s. %.150s", leaf(path), e); } return 0; }
     if (looks_binary(b, n)) { free(b); if (!quiet) say(L"%.200s is not a text file.", leaf(path)); return 0; }
     t = decode(b, n, &enc, &len); free(b);
@@ -175,6 +181,7 @@ static int disk_stamp(const WCHAR *p, FILETIME *t) { WIN32_FILE_ATTRIBUTE_DATA a
 static int save_doc(Doc *d, int how)
 {
     WCHAR p[PATHS], e[200], m[PATHS + 200]; int utf8 = 0; FILETIME now; DWORD attr;
+    if (d->view) { if (how < 2) say(L"The database is only shown here, so there is nothing to save."); return 1; }
     if (how == 2 && (!d->path || d->gone)) return 0;
     if (how == 1 || !d->path) {
         WCHAR ext[16], dir[PATHS], name[60]; const WCHAR *x = langs[d->lang].ext; int n = 0; Doc *other;
@@ -235,7 +242,7 @@ static void check_disk(void)                    /* files another program changed
     int i; FILETIME t; if (fileBusy) return;
     for (i = 0; i < nDocs; i++) {
         Doc *d = docs[i], *n; DWORD e; if (!d->path) continue;
-        if (!disk_stamp(d->path, &t)) {         /* deleted or moved away: the text stays, marked as not saved */
+        if (!(d->view ? db_stamp : disk_stamp)(d->path, &t)) {         /* deleted or moved away: the text stays, marked as not saved */
             e = GetLastError(); if (!d->gone && (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND)) { int was = dirty(d); d->gone = 1; d->savedAt = -1; d->ver++; d->goneVer = was ? d->ver - 1 : d->ver; if (preview == d) preview = 0; SetTimer(wnd, T_IDLE, 1000, 0); redraw(); }
             continue;
         }
@@ -266,7 +273,7 @@ static int indent_of(int l) { int i = 0; while (i < D->L[l].n && (D->L[l].t[i] =
 
 static void type_char(WCHAR c)
 {
-    int i, prose = langs[D->lang].mode == M_PLAIN || langs[D->lang].mode == M_MARK, quote = c == '"' || c == '\'' || c == '`'; WCHAR two[2]; two[0] = c; two[1] = closer(c); if (prose && quote) two[1] = 0;
+    int i, prose = langs[D->lang].mode >= M_PLAIN || langs[D->lang].mode == M_MARK, quote = c == '"' || c == '\'' || c == '`'; WCHAR two[2]; two[0] = c; two[1] = closer(c); if (prose && quote) two[1] = 0;
     begin(D, G_TYPE);
     for (i = D->nCur - 1; i >= 0; i--) {
         Cur *q = D->cur + i; Pos p = q->p; WCHAR next, prev;
@@ -339,6 +346,7 @@ static void shift_cursors(int a, int b, int by) { int i; for (i = 0; i < D->nCur
 
 static void move_lines(int dir)
 {
+    if (D->view) { say(L"This shows what is in the database. It can only be read here."); return; } {
     int n, i, k, len; Block *b = blocks(&n);
     if ((dir < 0 && !b[0].a) || (dir > 0 && b[n - 1].b == D->nL - 1)) return;
     begin(D, G_OTHER);
@@ -350,12 +358,15 @@ static void move_lines(int dir)
     }
     for (i = 0; i < D->nCur; i++) { D->cur[i].a = fix(D, D->cur[i].a); D->cur[i].p = fix(D, D->cur[i].p); }
     finish(D); edited();
+    }
 }
 static void copy_lines(int down)
 {
+    if (D->view) { say(L"This shows what is in the database. It can only be read here."); return; } {
     int n, i, len; Block *b = blocks(&n); begin(D, G_OTHER);
     for (i = n - 1; i >= 0; i--) { WCHAR *t = get_text(D, pos(b[i].a, 0), pos(b[i].b, D->L[b[i].b].n), &len); int h = b[i].b - b[i].a + 1; t = realloc(t, (len + 2) * 2); t[len] = '\n'; edit(D, pos(b[i].a, 0), pos(b[i].a, 0), t, len + 1); free(t); shift_cursors(b[i].b + 2, D->nL, h); if (down) shift_cursors(b[i].a, b[i].b + 1, h); }
     finish(D); edited();
+    }
 }
 static void delete_lines(void)
 {
@@ -494,7 +505,7 @@ static void find_typed(void)            /* jump to the first match while the wor
 }
 static int replace_in(Doc *d, const WCHAR *q, int n, const WCHAR *r, int rn, int exact, int whole)
 {
-    int l, count = 0, *at = 0, cap = 0, k, i; begin(d, G_OTHER);
+    int l, count = 0, *at = 0, cap = 0, k, i; if (d->view) return 0; begin(d, G_OTHER);
     for (l = 0; l < d->nL; l++) {
         for (k = 0, i = 0; (i = find_in(d->L + l, i, q, n, exact, whole)) >= 0; i += n) { at = grow(at, k + 1, &cap, sizeof *at); at[k++] = i; }
         count += k; while (k--) change(d, -1, pos(l, at[k]), pos(l, at[k] + n), r, rn);
@@ -560,7 +571,7 @@ static WCHAR sugPre[64];
 static int by_sug(const void *x, const void *y) { const WCHAR *a = *(WCHAR **)x, *b = *(WCHAR **)y; int n = lstrlenW(sugPre), c = !wcsncmp(b, sugPre, n) - !wcsncmp(a, sugPre, n); return c ? c : lstrcmpiW(a, b); }
 static void suggest(int force)
 {
-    Pos p; Line *l; int s, i, from, to, k; const WCHAR *w; sugOn = 0; if (!force && !sugAuto) return; if (D->nCur != 1 || has_sel(D->cur) || (langs[D->lang].mode == M_PLAIN && !force)) return;
+    Pos p; Line *l; int s, i, from, to, k; const WCHAR *w; sugOn = 0; if (!force && !sugAuto) return; if (D->nCur != 1 || has_sel(D->cur) || (langs[D->lang].mode >= M_PLAIN && !force)) return;
     p = D->cur[0].p; l = D->L + p.l; if (p.c < l->n && is_word(l->t[p.c])) return;
     for (s = p.c; s && is_word(l->t[s - 1]); s--) ;
     if (p.c - s < (force ? 0 : 2) || p.c - s > 60 || (p.c > s && digit(l->t[s]))) return;
@@ -688,9 +699,10 @@ static void run_file(void)
     else if (!lstrcmpW(langs[l].name, L"C++")) _snwprintf(q, 3 * PATHS, L"g++ -o \"%s.exe\" \"%s\" && \"%s.exe\"", base, p, base);
     else if (!lstrcmpW(langs[l].name, L"Java")) _snwprintf(q, 3 * PATHS, L"java \"%s\"", p); else if (!lstrcmpW(langs[l].name, L"Go")) _snwprintf(q, 3 * PATHS, L"go run \"%s\"", p);
     else if (!lstrcmpW(langs[l].name, L"Rust")) lstrcpyW(q, L"cargo run"); else if (!lstrcmpW(langs[l].name, L"Batch")) _snwprintf(q, 3 * PATHS, L"\"%s\"", p); else if (!lstrcmpW(langs[l].name, L"PowerShell")) _snwprintf(q, 3 * PATHS, L"powershell -NoProfile -ExecutionPolicy Bypass -File \"%s\"", p); else if (!lstrcmpW(langs[l].name, L"Asaan")) { if (!find_asaan(tcc)) { say(L"Asaan was not found on this PC. Install Asaan to run .an files."); return; } _snwprintf(q, 3 * PATHS, L"\"%s\" run \"%s\"", tcc, p); } else if (!lstrcmpW(langs[l].name, L"Dart")) _snwprintf(q, 3 * PATHS, L"dart run \"%s\"", p);
+    if (!*q) { static const WCHAR *with[][2] = { { L"Ruby", L"ruby" }, { L"Perl", L"perl" }, { L"Lua", L"lua" }, { L"R", L"Rscript" }, { L"Swift", L"swift" }, { L"Groovy", L"groovy" }, { L"Elixir", L"elixir" }, { L"Haskell", L"runghc" }, { L"Zig", L"zig run" } }; int i; for (i = 0; i < 9; i++) if (!lstrcmpW(langs[l].name, with[i][0])) _snwprintf(q, 3 * PATHS, L"%s \"%s\"", with[i][1], p); }
     if (!*q) { say(L"%s files can't be run. Open a C#, JavaScript, TypeScript, PHP, Python, C, Asaan or HTML file.", langs[l].name); return; }
     stop_site(); stop_run(); *note = 0; noteUntil = 0;
-    _snwprintf(c, 4000, L"cmd.exe /s /k \"%s\"", q); c[3999] = 0; _snwprintf(title, 80, L"Run: %.60s", leaf(p)); open_terminal(c, dir, title, l == N_LANGS - 1 ? 2 : 1);
+    _snwprintf(c, 4000, L"cmd.exe /s /k \"%s\"", q); c[3999] = 0; _snwprintf(title, 80, L"Run: %.60s", leaf(p)); open_terminal(c, dir, title, l == L_ASAAN ? 2 : 1);
 }
 
 static const WCHAR about[] = L"Klyntiq " VERSION L"\n\nA small, fast code editor written in C.\nYour files and text are never sent. Klyntiq only asks GitHub for a new version (you can turn this off in Settings), and sends what you write in Send Feedback when you press Send.";
@@ -791,7 +803,7 @@ static void target_path(WCHAR *p) { *p = 0; if (focusAt == AT_TREE && tree) { if
 static int is_page(const WCHAR *p);
 static void web_path(WCHAR *p)                  /* the same, but an open Asaan file wins over a file or folder that is no page */
 {
-    WCHAR q[PATHS]; target_path(p); if (!D || !D->path || D->lang != N_LANGS - 1 || is_page(p) || (is_dir(p) && ((join(q, p, L"index.html") && is_file(q)) || (join(q, p, L"index.php") && is_file(q))))) return; lstrcpynW(p, D->path, PATHS);
+    WCHAR q[PATHS]; target_path(p); if (!D || !D->path || D->lang != L_ASAAN || is_page(p) || (is_dir(p) && ((join(q, p, L"index.html") && is_file(q)) || (join(q, p, L"index.php") && is_file(q))))) return; lstrcpynW(p, D->path, PATHS);
 }
 
 static void run_command(int c)
@@ -862,7 +874,7 @@ static void run_command(int c)
     case C_TRIM: trim_lines(); break;
     case C_SUGGEST: suggest(1); break;
     case C_PALETTE: open_quick(1, L">"); break;
-    case C_SERVE: if (focusAt != AT_TREE && D) { if ((dirty(D) || !D->path) && !save_doc(D, 0)) break; } web_path(p); if (*p) { Doc *d = find_doc(p); if (d && dirty(d) && !save_doc(d, 0)) break; if (is_file(p) && lang_of(p) == N_LANGS - 1) { if (site_port()) open_site(site_port()); else { open_file(p, 0); run_file(); } break; } open_served(p); } else say(L"Open a file or a folder first."); break;
+    case C_SERVE: if (focusAt != AT_TREE && D) { if ((dirty(D) || !D->path) && !save_doc(D, 0)) break; } web_path(p); if (*p) { Doc *d = find_doc(p); if (d && dirty(d) && !save_doc(d, 0)) break; if (is_file(p) && lang_of(p) == L_ASAAN) { if (site_port()) open_site(site_port()); else { open_file(p, 0); run_file(); } break; } open_served(p); } else say(L"Open a file or a folder first."); break;
     case C_STOPSERVE: if (server_on()) stop_server(); else say(L"The server is not running."); break;
     case C_PORTS: port_menu(); break;
     case C_NEWPROJ: if (newOn) new_close(); else new_open(); break;
@@ -1205,7 +1217,7 @@ static void load_session(RECT *r, int *max, WCHAR *folder)
                 backup_name(back1, p); if ((b = read_file(p, &n, 0))) { WCHAR *w = decode(b, n, &enc, &len); free(b); d = doc_from(w, len); d->path = *a ? dup(a) : 0; d->savedAt = -1; if (!d->path && !len) d->savedAt = 0; d->backupId = back1; d->stamp.dwHighDateTime = hi1; d->stamp.dwLowDateTime = lo1; d->enc = within(en, 0, 4); if (eol == LF || eol == CRLF) d->eol = eol; if (back1 >= nextBackup) nextBackup = back1 + 1; }
             }
             if (!d && *a) d = load(a, 1); if (!d) continue;
-            d->lang = within(lang, 0, N_LANGS - 1); if (!d->lang && lang_of(d->path) == N_LANGS - 1) d->lang = N_LANGS - 1;      /* .an files were plain text in 1.0 */
+            d->lang = within(lang, 0, N_LANGS - 1); if ((!d->lang || d->lang == 22) && lang_of(d->path) >= L_ASAAN) d->lang = lang_of(d->path);      /* .an files were plain text in 1.0 */
             d->untitled = unt; if (tab > 0 && tab < 17) { d->tab = tab; d->spaces = sp; } one_cur(d, pos(l, c), pos(l, c)); d->sy = d->ty = -1 - top; add_doc(d, -1); if (act) on = d;
         }
     }

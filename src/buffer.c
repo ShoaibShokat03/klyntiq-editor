@@ -14,7 +14,7 @@ typedef struct {
     Line *L; int nL, capL, stOk; WCHAR *base;
     Cur *cur; int nCur, capCur;
     Op *ops; int nOps, at, capOps, savedAt, group, groupKind; DWORD groupTime; Cur *stash; int nStash;
-    unsigned ver, backedUp, goneVer, shown; int backupId, gone;             /* gone: its file was deleted or moved by another program */
+    unsigned ver, backedUp, goneVer, shown; int backupId, gone, view;             /* gone: its file was deleted or moved by another program */
     double sx, sy, tx, ty;                              /* scroll position and where it is gliding to */
     FILETIME stamp;
 } Doc;
@@ -39,7 +39,7 @@ static int cmp(Pos a, Pos b) { return a.l != b.l ? a.l - b.l : a.c - b.c; }
 static Pos lo(Cur *c) { return cmp(c->a, c->p) < 0 ? c->a : c->p; }
 static Pos hi(Cur *c) { return cmp(c->a, c->p) < 0 ? c->p : c->a; }
 static int has_sel(Cur *c) { return cmp(c->a, c->p) != 0; }
-static int dirty(Doc *d) { return d->at != d->savedAt; }
+static int dirty(Doc *d) { return !d->view && d->at != d->savedAt; }
 static int is_word(WCHAR c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '$' || c >= 0x80; }
 static int is_low(WCHAR c) { return c >= 0xDC00 && c < 0xE000; }       /* second half of an emoji and the like */
 
@@ -138,7 +138,7 @@ static void begin(Doc *d, int kind)
 static void edit(Doc *d, Pos a, Pos b, const WCHAR *s, int n)
 {
     Op *o; int nd;
-    if (!n && !cmp(a, b)) return;
+    if (d->view || (!n && !cmp(a, b))) return;
     while (d->nOps > d->at) free_op(&d->ops[--d->nOps]);
     if (d->savedAt > d->at) d->savedAt = -1;
     d->ops = grow(d->ops, d->nOps + 1, &d->capOps, sizeof *d->ops);
@@ -196,9 +196,10 @@ static void one_cur(Doc *d, Pos a, Pos p) { d->cur = grow(d->cur, 1, &d->capCur,
 static void add_cur(Doc *d, Pos a, Pos p) { d->cur = grow(d->cur, d->nCur + 1, &d->capCur, sizeof *d->cur); d->cur[d->nCur].a = fix(d, a); d->cur[d->nCur].p = fix(d, p); d->cur[d->nCur++].want = -1; }
 
 /* replaces a..b and keeps every cursor in place; cursor i (if any) goes to the end of the new text */
+static void say(const WCHAR *f, ...);
 static Pos change(Doc *d, int i, Pos a, Pos b, const WCHAR *s, int n)
 {
-    int j; Pos e = after(a, s, n);
+    int j; Pos e = after(a, s, n); if (d->view) { say(L"This shows what is in the database. It can only be read here."); return a; }
     edit(d, a, b, s, n);
     for (j = 0; j < d->nCur; j++) if (j != i) { d->cur[j].a = moved(d->cur[j].a, a, b, e); d->cur[j].p = moved(d->cur[j].p, a, b, e); }
     if (i >= 0) { d->cur[i].a = d->cur[i].p = e; d->cur[i].want = -1; }
@@ -376,6 +377,7 @@ static int put_file(const WCHAR *path, const BYTE *b, int n)
 /* writes a copy next to the file first, so a full disk or a crash can't leave a half-written file */
 static int write_doc(Doc *d, const WCHAR *path, int *becameUtf8)
 {
+    if (d->view) return 0;                      /* never write the text over a database */
     int n, lossy, ok, linked; WCHAR temp[1100]; DWORD e, attr = GetFileAttributesW(path); BYTE *b = encode(d, &n, &lossy); HANDLE h;
     *becameUtf8 = 0;
     if (lossy) { free(b); d->enc = UTF8; *becameUtf8 = 1; b = encode(d, &n, &lossy); }

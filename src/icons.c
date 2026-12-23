@@ -130,16 +130,35 @@ static const struct { const WCHAR *ext; const char *a; COLORREF ca; const char *
     { L"json jsonc json5 map webmanifest", P_BRACES, RGB(240,205,80), 0, 0, 0, 0 }, { L"php phtml", P_OVAL, RGB(119,123,180), 0, 0, L"php", C_WHITE }, { L"py pyw", P_TILE, RGB(55,118,171), 0, 0, L"Py", RGB(255,212,59) },
     { L"c", P_TILE, RGB(92,140,200), 0, 0, L"C", C_WHITE }, { L"h hpp hxx", P_TILE, RGB(130,100,180), 0, 0, L"H", C_WHITE }, { L"cpp cc cxx", P_TILE, RGB(0,89,156), 0, 0, L"C+", C_WHITE }, { L"cs csx", P_TILE, RGB(104,33,122), 0, 0, L"C#", C_WHITE },
     { L"java jar class", P_TILE, RGB(200,70,50), 0, 0, L"J", C_WHITE }, { L"kt kts", P_TILE, RGB(127,82,255), 0, 0, L"K", C_WHITE }, { L"go", P_TILE, RGB(0,150,190), 0, 0, L"Go", C_WHITE }, { L"rs", P_TILE, RGB(190,100,50), 0, 0, L"R", C_WHITE }, { L"rb", P_TILE, RGB(180,40,35), 0, 0, L"Rb", C_WHITE }, { L"dart", P_TILE, RGB(1,117,194), 0, 0, L"D", C_WHITE }, { L"an", P_TILE, RGB(15,140,115), 0, 0, L"An", C_WHITE }, { L"swift", P_TILE, RGB(240,81,56), 0, 0, L"S", C_WHITE },
-    { L"vue", P_VUE, RGB(65,184,131), P_VUE2, RGB(53,73,94), 0, 0 }, { L"md markdown", P_SHELL, BLUE, 0, 0, L"M\x2193", C_WHITE }, { L"sql db sqlite sqlite3", P_DATA, RGB(225,90,130), P_DATA2, C_SIDE, 0, 0 },
+    { L"vue", P_VUE, RGB(65,184,131), P_VUE2, RGB(53,73,94), 0, 0 }, { L"md markdown mdx", P_SHELL, BLUE, 0, 0, L"M\x2193", C_WHITE }, { L"sql db sqlite sqlite3 db3", P_DATA, RGB(225,90,130), P_DATA2, C_SIDE, 0, 0 },
     { L"ps1 psm1 psd1", P_SHELL, RGB(45,95,175), P_PROMPT, C_WHITE, 0, 0 }, { L"bat cmd sh bash zsh", P_SHELL, RGB(75,140,70), P_PROMPT, C_WHITE, 0, 0 }, { L"xml xaml csproj sln config", P_CODE, RGB(227,121,51), 0, 0, 0, 0 },
     { L"png jpg jpeg gif ico webp bmp avif svg", P_PICTURE, RGB(170,125,215), 0, 0, 0, 0 }, { L"mp4 m4v webm mov avi mkv", P_SHELL, RGB(200,80,80), P_PLAY, C_WHITE, 0, 0 }, { L"mp3 wav ogg m4a flac", P_NOTE, RGB(225,120,180), 0, 0, 0, 0 },
-    { L"yml yaml toml ini conf cfg properties editorconfig", P_COG, RGB(150,160,175), 0, 0, 0, 0 }, { L"env pem key crt lock", P_LOCK, RGB(222,184,80), 0, 0, 0, 0 }, { L"gitignore gitattributes gitmodules", P_GIT, RGB(240,80,50), P_BRANCH, C_WHITE, 0, 0 },
+    { L"yml yaml toml ini conf cfg properties editorconfig", P_COG, RGB(150,160,175), 0, 0, 0, 0 }, { L"env pem key crt lock", P_LOCK, RGB(222,184,80), 0, 0, 0, 0 }, { L"gitignore gitattributes gitmodules gitkeep gitconfig diff patch", P_GIT, RGB(240,80,50), P_BRANCH, C_WHITE, 0, 0 },
     { L"zip rar 7z gz tar", P_PAGE, RGB(222,170,80), P_ZIP, RGB(222,170,80), 0, 0 }, { L"pdf", P_TILE, RGB(200,45,40), 0, 0, L"P", C_WHITE }, { L"doc docx", P_TILE, RGB(43,87,154), 0, 0, L"W", C_WHITE }, { L"xls xlsx csv tsv", P_TILE, RGB(33,115,70), 0, 0, L"X", C_WHITE },
+    { L"dockerfile containerfile", P_TILE, RGB(35,140,225), 0, 0, L"Do", C_WHITE },
+    { L"mk mak make cmake", P_TILE, RGB(110,120,135), 0, 0, L"Mk", C_WHITE },
+    { L"lua luau", P_TILE, RGB(40,60,160), 0, 0, L"Lu", C_WHITE },
+    { L"pl pm", P_TILE, RGB(70,90,150), 0, 0, L"Pl", C_WHITE },
+    { L"r rmd", P_TILE, RGB(40,105,180), 0, 0, L"R", C_WHITE },
+    { L"scala sbt", P_TILE, RGB(200,50,45), 0, 0, L"Sc", C_WHITE },
+    { L"groovy gradle", P_TILE, RGB(70,130,160), 0, 0, L"Gr", C_WHITE },
+    { L"m mm", P_TILE, RGB(70,130,220), 0, 0, L"M", C_WHITE },
+    { L"ex exs", P_TILE, RGB(110,75,130), 0, 0, L"Ex", C_WHITE },
+    { L"hs", P_TILE, RGB(95,80,135), 0, 0, L"Hs", C_WHITE },
+    { L"zig", P_TILE, RGB(200,130,30), 0, 0, L"Z", C_WHITE },
+    { L"sol", P_TILE, RGB(90,100,120), 0, 0, L"So", C_WHITE },
+    { L"graphql gql", P_TILE, RGB(215,40,150), 0, 0, L"Gq", C_WHITE },
+    { L"proto", P_TILE, RGB(80,140,90), 0, 0, L"Pb", C_WHITE },
+    { L"prisma", P_TILE, RGB(60,80,110), 0, 0, L"Pr", C_WHITE },
+    { L"tf tfvars hcl", P_TILE, RGB(125,80,200), 0, 0, L"Tf", C_WHITE },
+    { L"log", P_TILE, RGB(110,125,140), 0, 0, L"Lg", C_WHITE },
     { L"ttf otf woff woff2", P_TILE, RGB(120,130,145), 0, 0, L"A", C_WHITE }, { L"exe dll msi", P_WINDOW, RGB(110,170,220), 0, 0, 0, 0 }, { 0, P_PAGE, RGB(150,160,170), P_LINES, RGB(150,160,170), 0, 0 } };
 static void badge(const WCHAR *name, int x, int y, int h)
 {
     const WCHAR *dot = name ? wcsrchr(name, '.') : 0; int i, s = S(16), k = y + (h - s) / 2;
+    int lang = name ? lang_of(name) : 0, n = 0; const WCHAR *e = langs[lang].ext;
     for (i = 0; marks[i].ext; i++) if (dot && list_has(marks[i].ext, dot + 1, lstrlenW(dot + 1), 1)) break;
+    if (!marks[i].ext && lang) { while (e[n] && e[n] != ' ') n++; for (i = 0; marks[i].ext; i++) if (list_has(marks[i].ext, e, n, 1)) break; }      /* Dockerfile, .env.local, .bashrc */
     shape(marks[i].a, marks[i].ca, x, k, s); if (marks[i].b) shape(marks[i].b, marks[i].cb, x, k, s);
     if (marks[i].t) text(F_MARK, marks[i].ct, x - S(4), k, s + S(8), s, marks[i].t, -1, DT_CENTER | DT_NOCLIP);
 }

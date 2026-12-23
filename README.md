@@ -29,7 +29,8 @@ To remove Klyntiq, choose **Settings > About and uninstall**, or **Windows Setti
 - Find and replace in the file and in all project files, with match case and whole words
 - `Ctrl+P` go to file, `Ctrl+Shift+P` all commands, `Ctrl+G` go to line
 - Several cursors (`Ctrl+D`, `Alt+Click`), move and copy lines, comments, bracket pairs, automatic closing tags
-- Colouring for 24 languages, Asaan (`.an`) too, and indentation formatting (`Shift+Alt+F`) for bracket languages, HTML and JSX
+- SQLite databases (`.db`, `.sqlite`) open as tables, only for reading
+- Colouring for more than 45 languages and file types, Asaan (`.an`) too: also `.env`, Git, Docker, Make, CSV, log and diff files, and indentation formatting (`Shift+Alt+F`) for bracket languages, HTML and JSX
 - Terminal (`Ctrl+J`) and `F5` to run C#, JavaScript, TypeScript, PHP, Python, C, Java, Go, Asaan, HTML and more. An Asaan website opens in the browser or the preview by itself; `Shift+F5` stops it
 - **Updates**: Klyntiq asks GitHub for a new release twice a day. When there is one, a blue **Update** button appears at the top. Press it and Klyntiq downloads the setup, checks that it is the right file (SHA-256), installs it and opens again with your files and unsaved text. Settings > About has a switch to turn the check off, and a button to check now
 - **Feedback** button at the top right and in the left bar: write about a problem or an idea without leaving Klyntiq. Only when you press Send, it sends your text, your email if you gave one, and the Klyntiq and Windows versions to the maker's private Google Sheet. The maker's phone alert goes through ntfy.sh and only says that there is new feedback
@@ -45,6 +46,7 @@ Not included: extensions, debugger, Git view, language servers, folding, split v
 |---|---|
 | `src/buffer.c` | Text, cursors, undo, loading and saving |
 | `src/lang.c` | Colouring and formatting |
+| `src/dbview.c` | SQLite databases as tables, only for reading |
 | `src/files.c` | Reading folders, search, Windows dialogs |
 | `src/tree.c` | File explorer: new, rename, move, copy, delete |
 | `src/icons.c` | Icons, drawn from lines and shapes |
@@ -55,7 +57,7 @@ Not included: extensions, debugger, Git view, language servers, folding, split v
 | `src/feedback.c` | Feedback box |
 | `src/update.c` | Looking for a new version and installing it |
 | `src/net.c` | Web requests for feedback and updates |
-| `src/version.h` | The version. Release it on GitHub with the same number, for example `v0.3` |
+| `src/version.h` | The version. Release it on GitHub with the same number, for example `v0.4` |
 | `src/term.c` | Terminal |
 | `src/ui.c` | Drawing |
 | `src/main.c` | Keys, mouse, commands, session |
