@@ -113,7 +113,7 @@ static int uninstall(int all)
     n = sizeof q; if (!regGet(HKCU, UNKEY, L"InstallLocation", 2, 0, q, &n) && !lstrcmpiW(q, dir)) { regDrop(HKCU, UNKEY); for (i = 0; i < 3; i++) regDrop(HKCU, shellKeys[i]); tell_windows(); }
     if (all) {
         join(p, dir, L"data\\backup\\*.txt"); h = FindFirstFileW(p, &f); if (h != INVALID_HANDLE_VALUE) { do { join(p, dir, L"data\\backup"); join(q, p, f.cFileName); DeleteFileW(q); } while (FindNextFileW(h, &f)); FindClose(h); }
-        join(p, dir, L"data\\session.txt"); DeleteFileW(p); join(p, dir, L"data\\session.txt~"); DeleteFileW(p); join(p, dir, L"data\\backup"); RemoveDirectoryW(p); join(p, dir, L"data"); RemoveDirectoryW(p);
+        join(p, dir, L"data\\session*.txt*"); h = FindFirstFileW(p, &f); if (h != INVALID_HANDLE_VALUE) { do { join(p, dir, L"data"); join(q, p, f.cFileName); DeleteFileW(q); } while (FindNextFileW(h, &f)); FindClose(h); } join(p, dir, L"data\\backup"); RemoveDirectoryW(p); join(p, dir, L"data"); RemoveDirectoryW(p);
     }
     return 1;
 }

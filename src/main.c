@@ -4,7 +4,7 @@
    ui.c      drawing                                      tree.c  the file explorer
    icons.c   icons drawn from lines and shapes
    server.c  web server for this PC                     settings.c  the settings page
-   main.c    keys, mouse, commands, session */
+   windows.c several windows at the same time           main.c    keys, mouse, commands, session */
 
 #define UNICODE
 #define _UNICODE
@@ -25,7 +25,7 @@ static ReplaceFile_t pReplaceFile; static HWND wnd;
 enum { C_NONE, C_NEW, C_OPEN, C_OPENDIR, C_CLOSEDIR, C_SAVE, C_SAVEAS, C_SAVEALL, C_CLOSETAB, C_CLOSEALL, C_REOPEN, C_EXIT, C_UNDO, C_REDO, C_CUT, C_COPY, C_PASTE, C_FIND, C_REPLACE, C_FINDFILES, C_REPLFILES,
     C_COMMENT, C_FORMAT, C_ALL, C_ADDNEXT, C_ADDALL, C_ADDUP, C_ADDDOWN, C_COPYUP, C_COPYDOWN, C_MOVEUP, C_MOVEDOWN, C_DELLINE, C_PICKLINE, C_BRACKET, C_INDENT, C_OUTDENT, C_BELOW, C_ABOVE, C_UPPER, C_LOWER, C_TRIM,
     C_PALETTE, C_VIEWFILES, C_VIEWSEARCH, C_SIDEBAR, C_PANEL, C_TERMINAL, C_MINIMAP, C_BIGGER, C_SMALLER, C_NORMAL, C_QUICK, C_GOTO, C_NEXTTAB, C_PREVTAB, C_NEXT, C_PREV, C_RUN, C_STOP, C_NEWTERM, C_LANG, C_KEYS, C_ABOUT, C_UNINSTALL,
-    C_NEWHERE, C_NEWDIR, C_REFRESH, C_COLLAPSE, C_RENAME, C_DELETE, C_REVEAL, C_COPYPATH, C_SETTINGS, C_MORE, C_CLOSEOTHERS, C_TERMHERE, C_SUGGEST, C_AUTOSAVE, C_DUPLICATE, C_COPYREL, C_SERVE, C_STOPSERVE, C_PORTS, C_PREVIEW, C_NEWPROJ, C_FEEDBACK, C_UPDATE };
+    C_NEWHERE, C_NEWDIR, C_REFRESH, C_COLLAPSE, C_RENAME, C_DELETE, C_REVEAL, C_COPYPATH, C_SETTINGS, C_MORE, C_CLOSEOTHERS, C_TERMHERE, C_SUGGEST, C_AUTOSAVE, C_DUPLICATE, C_COPYREL, C_SERVE, C_STOPSERVE, C_PORTS, C_PREVIEW, C_NEWPROJ, C_FEEDBACK, C_UPDATE, C_NEWWINDOW, C_DIRWINDOW, C_ROWWINDOW };
 #include "version.h"
 
 #include "buffer.c"
@@ -37,7 +37,7 @@ enum { C_NONE, C_NEW, C_OPEN, C_OPENDIR, C_CLOSEDIR, C_SAVE, C_SAVEAS, C_SAVEALL
 enum { CTRL = 1, SHIFT = 2, ALT = 4, AFTERK = 8 };
 typedef struct { int id; const WCHAR *name, *keys; int vk, mods, needDoc; } Command;
 static const Command commands[] = {
-    { C_NEW, L"New File", L"Ctrl+N", 'N', CTRL }, { C_NEWPROJ, L"New Project...", L"Ctrl+Shift+N", 'N', CTRL | SHIFT }, { C_OPEN, L"Open File...", L"Ctrl+O", 'O', CTRL }, { C_OPENDIR, L"Open Folder...", L"Ctrl+K Ctrl+O", 'O', CTRL | AFTERK }, { C_CLOSEDIR, L"Close Folder", L"Ctrl+K F", 'F', AFTERK },
+    { C_NEW, L"New File", L"Ctrl+N", 'N', CTRL }, { C_NEWPROJ, L"New Project...", L"Ctrl+Shift+N", 'N', CTRL | SHIFT }, { C_NEWWINDOW, L"New Window", L"Ctrl+K N", 'N', AFTERK }, { C_OPEN, L"Open File...", L"Ctrl+O", 'O', CTRL }, { C_OPENDIR, L"Open Folder...", L"Ctrl+K Ctrl+O", 'O', CTRL | AFTERK }, { C_DIRWINDOW, L"Open Folder in New Window...", L"Ctrl+K O", 'O', AFTERK }, { C_CLOSEDIR, L"Close Folder", L"Ctrl+K F", 'F', AFTERK },
     { C_SAVE, L"Save", L"Ctrl+S", 'S', CTRL, 1 }, { C_SAVEAS, L"Save As...", L"Ctrl+Shift+S", 'S', CTRL | SHIFT, 1 }, { C_SAVEALL, L"Save All", L"Ctrl+K S", 'S', AFTERK, 1 }, { C_AUTOSAVE, L"Auto Save", L"", 0, 0 },
     { C_CLOSETAB, L"Close File", L"Ctrl+W", 'W', CTRL, 1 }, { C_CLOSEOTHERS, L"Close Other Files", L"", 0, 0, 1 }, { C_CLOSEALL, L"Close All Files", L"Ctrl+K W", 'W', AFTERK, 1 }, { C_REOPEN, L"Reopen Closed File", L"Ctrl+Shift+T", 'T', CTRL | SHIFT }, { C_EXIT, L"Exit", L"Alt+F4", 0, 0 },
     { C_UNDO, L"Undo", L"Ctrl+Z", 'Z', CTRL, 1 }, { C_REDO, L"Redo", L"Ctrl+Y", 'Y', CTRL, 1 }, { C_CUT, L"Cut", L"Ctrl+X", 'X', CTRL, 1 }, { C_COPY, L"Copy", L"Ctrl+C", 'C', CTRL, 1 }, { C_PASTE, L"Paste", L"Ctrl+V", 'V', CTRL, 1 },
@@ -54,14 +54,14 @@ static const Command commands[] = {
     { C_QUICK, L"Go to File...", L"Ctrl+P", 'P', CTRL }, { C_GOTO, L"Go to Line...", L"Ctrl+G", 'G', CTRL, 1 }, { C_NEXTTAB, L"Next Tab", L"Ctrl+Tab", VK_TAB, CTRL, 1 }, { C_PREVTAB, L"Previous Tab", L"Ctrl+Shift+Tab", VK_TAB, CTRL | SHIFT, 1 }, { C_NEXT, L"Next Match", L"F3", VK_F3, 0, 1 }, { C_PREV, L"Previous Match", L"Shift+F3", VK_F3, SHIFT, 1 },
     { C_RUN, L"Run This File", L"F5", VK_F5, 0, 1 }, { C_STOP, L"Stop", L"Shift+F5", VK_F5, SHIFT }, { C_NEWTERM, L"New Terminal", L"Ctrl+Shift+`", VK_OEM_3, CTRL | SHIFT }, { C_LANG, L"Change Language...", L"Ctrl+K M", 'M', AFTERK, 1 },
     { C_SERVE, L"Open with HTTP Server", L"Ctrl+F5", VK_F5, CTRL }, { C_STOPSERVE, L"Stop HTTP Server", L"", 0, 0 }, { C_PORTS, L"Change Server Port...", L"", 0, 0 }, { C_PREVIEW, L"Live Preview to the Side", L"Ctrl+Shift+V", 'V', CTRL | SHIFT },
-    { C_REVEAL, L"Show in Windows Explorer", L"", 0, 0 }, { C_COPYPATH, L"Copy Path", L"Shift+Alt+C", 'C', SHIFT | ALT }, { C_COPYREL, L"Copy Relative Path", L"", 0, 0 }, { C_RENAME, L"Rename...", L"F2", 0, 0 }, { C_DUPLICATE, L"Duplicate", L"", 0, 0 }, { C_DELETE, L"Delete", L"Del", 0, 0 }, { C_TERMHERE, L"Open in Terminal", L"", 0, 0 }, { C_NEWHERE, L"New File in Project...", L"", 0, 0 }, { C_NEWDIR, L"New Folder in Project...", L"", 0, 0 }, { C_REFRESH, L"Refresh Explorer", L"", 0, 0 }, { C_COLLAPSE, L"Collapse Folders in Explorer", L"", 0, 0 },
+    { C_ROWWINDOW, L"Open This Folder in New Window", L"", 0, 0 }, { C_REVEAL, L"Show in Windows Explorer", L"", 0, 0 }, { C_COPYPATH, L"Copy Path", L"Shift+Alt+C", 'C', SHIFT | ALT }, { C_COPYREL, L"Copy Relative Path", L"", 0, 0 }, { C_RENAME, L"Rename...", L"F2", 0, 0 }, { C_DUPLICATE, L"Duplicate", L"", 0, 0 }, { C_DELETE, L"Delete", L"Del", 0, 0 }, { C_TERMHERE, L"Open in Terminal", L"", 0, 0 }, { C_NEWHERE, L"New File in Project...", L"", 0, 0 }, { C_NEWDIR, L"New Folder in Project...", L"", 0, 0 }, { C_REFRESH, L"Refresh Explorer", L"", 0, 0 }, { C_COLLAPSE, L"Collapse Folders in Explorer", L"", 0, 0 },
     { C_SETTINGS, L"Settings", L"Ctrl+,", VK_OEM_COMMA, CTRL }, { C_KEYS, L"Keyboard Shortcuts", L"Ctrl+K Ctrl+S", 'S', CTRL | AFTERK }, { C_FEEDBACK, L"Send Feedback...", L"", 0, 0 }, { C_UPDATE, L"Check for Updates...", L"", 0, 0 }, { C_ABOUT, L"About Klyntiq", L"", 0, 0 }, { C_UNINSTALL, L"Uninstall Klyntiq...", L"", 0, 0 },
     /* second keys for the same thing, not shown in lists */
     { C_REDO, 0, 0, 'Z', CTRL | SHIFT, 1 }, { C_PALETTE, 0, 0, VK_F1, 0 }, { C_CLOSETAB, 0, 0, VK_F4, CTRL, 1 }, { C_NEXTTAB, 0, 0, VK_NEXT, CTRL, 1 }, { C_PREVTAB, 0, 0, VK_PRIOR, CTRL, 1 }, { C_BIGGER, 0, 0, VK_ADD, CTRL }, { C_SMALLER, 0, 0, VK_SUBTRACT, CTRL }, { C_NORMAL, 0, 0, VK_NUMPAD0, CTRL },
     { C_COPY, 0, 0, VK_INSERT, CTRL, 1 }, { C_PASTE, 0, 0, VK_INSERT, SHIFT, 1 }, { C_CUT, 0, 0, VK_DELETE, SHIFT, 1 }, { C_COMMENT, 0, 0, 'C', CTRL | AFTERK, 1 }, { C_COMMENT, 0, 0, 'U', CTRL | AFTERK, 1 }, { 0 } };
 
 static const int menus[8][24] = {
-    { C_NEWPROJ, C_NEW, C_OPEN, C_OPENDIR, 0, C_NEWHERE, C_NEWDIR, 0, C_SAVE, C_SAVEAS, C_SAVEALL, C_AUTOSAVE, 0, C_CLOSETAB, C_CLOSEALL, C_REOPEN, C_CLOSEDIR, 0, C_SETTINGS, C_EXIT, -1 },
+    { C_NEWPROJ, C_NEW, C_NEWWINDOW, C_OPEN, C_OPENDIR, C_DIRWINDOW, 0, C_NEWHERE, C_NEWDIR, 0, C_SAVE, C_SAVEAS, C_SAVEALL, C_AUTOSAVE, 0, C_CLOSETAB, C_CLOSEALL, C_REOPEN, C_CLOSEDIR, 0, C_SETTINGS, C_EXIT, -1 },
     { C_UNDO, C_REDO, 0, C_CUT, C_COPY, C_PASTE, 0, C_FIND, C_REPLACE, 0, C_FINDFILES, C_REPLFILES, 0, C_COMMENT, C_FORMAT, C_TRIM, -1 },
     { C_ALL, C_PICKLINE, 0, C_COPYUP, C_COPYDOWN, C_MOVEUP, C_MOVEDOWN, C_DELLINE, 0, C_ADDUP, C_ADDDOWN, C_ADDNEXT, C_ADDALL, -1 },
     { C_PALETTE, 0, C_VIEWFILES, C_VIEWSEARCH, C_TERMINAL, 0, C_SIDEBAR, C_PANEL, C_MINIMAP, C_PREVIEW, 0, C_BIGGER, C_SMALLER, C_NORMAL, 0, C_LANG, -1 },
@@ -109,6 +109,8 @@ static void set_field(int i, const WCHAR *s) { Field *f = fields + i; lstrcpynW(
 static void focus_field(int i) { focusAt = AT_FIELD; focusField = i; fields[i].a = 0; fields[i].p = fields[i].n; sugOn = 0; show_caret(); redraw(); }
 static void focus_text(void) { focusAt = AT_TEXT; focusField = -1; show_caret(); redraw(); }
 
+#include "windows.c"
+
 /* ---------- documents ---------- */
 static void add_recent(const WCHAR *p)
 {
@@ -133,7 +135,7 @@ static Doc *find_doc(const WCHAR *p) { int i; for (i = 0; i < nDocs; i++) if (do
 static void add_doc(Doc *d, int at) { docs = grow(docs, nDocs + 1, &capDocs, sizeof *docs); if (at < 0 || at > nDocs) at = nDocs; memmove(docs + at + 1, docs + at, (nDocs - at) * sizeof *docs); docs[at] = d; nDocs++; }
 static int doc_index(Doc *d) { int i; for (i = 0; i < nDocs; i++) if (docs[i] == d) return i; return -1; }
 
-static void backup_name(int id, WCHAR *out) { WCHAR n[40]; _snwprintf(n, 40, L"backup\\%d.txt", id); join(out, dataDir, n); }
+static void backup_name(int id, WCHAR *out) { WCHAR n[40]; if (slot > 1) _snwprintf(n, 40, L"backup\\%d-%d.txt", slot, id); else _snwprintf(n, 40, L"backup\\%d.txt", id); join(out, dataDir, n); }
 static void drop_backup(Doc *d) { WCHAR p[PATHS]; if (d->backupId) { backup_name(d->backupId, p); DeleteFileW(p); d->backupId = 0; } }
 
 static void remove_doc(Doc *d)
@@ -661,9 +663,12 @@ static void stop_site(void)                     /* waits until the website has l
 }
 
 #include "server.c"
-static void open_site(int port)
+static WCHAR siteFile[PATHS]; static DWORD siteRunAt; static int siteAgain;
+static void open_site(int port, int again)      /* again: F5 started it once more, so its page is open already */
 {
-    _snwprintf(openUrl, 3 * PATHS, L"http://localhost:%d/", port); if (pvOn) pv_go(openUrl); else if (!testing && !shell_open(0, openUrl, 0)) { say(L"Could not open the browser. The address is %s", openUrl); return; }
+    int k; no_url(); srvSince = GetTickCount();
+    _snwprintf(openUrl, 3 * PATHS, L"http://localhost:%d/", port); if (pvOn) pv_go(openUrl); else if (again) { say(L"Your website started again at %s  Load the page again to see it, or press Ctrl+F5 to open it.", openUrl); return; }
+    else if (!(k = open_page(openUrl))) { say(L"Could not open the browser. The address is %s", openUrl); return; } else if (k == 2) { say(L"Your website is already open in your browser: %s", openUrl); return; }
     say(L"Your website is open at %s  Shift+F5 stops it, F5 starts it again.", openUrl);
 }
 
@@ -687,7 +692,7 @@ static void run_file(void)
     WCHAR c[4000], q[3 * PATHS], dir[PATHS], base[PATHS], win[MAX_PATH], tcc[PATHS], *dot, title[80]; const WCHAR *p; int l;
     if (!D || !save_doc(D, 0) || !D) return; p = D->path; l = D->lang; folder_of(p, dir); lstrcpyW(base, p); if ((dot = wcsrchr(base, '.')) && dot > wcsrchr(base, '\\')) *dot = 0; else dot = 0; *q = 0;
     if (lstrlenW(p) > 1000) { say(L"That path is too long to run."); return; }
-    if (l == L_HTML) { if (!shell_open(0, p, 0)) say(L"Could not open the browser."); return; }
+    if (l == L_HTML) { if (!open_page(p)) say(L"Could not open the browser."); return; }
     if (l == L_CS) { GetWindowsDirectoryW(win, MAX_PATH); _snwprintf(q, 3 * PATHS, L"\"%s\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe\" /nologo /platform:x64 /out:\"%s.exe\" \"%s\" && \"%s.exe\"", win, base, p, base); }
     else if (l == L_JS && dot && lstrcmpiW(p + (dot - base), L".jsx")) _snwprintf(q, 3 * PATHS, L"node \"%s\"", p);
     else if (l == L_JS) _snwprintf(q, 3 * PATHS, L"tsc --allowJs --target ES2020 --module commonjs --jsx react \"%s\"", p);
@@ -701,6 +706,7 @@ static void run_file(void)
     else if (!lstrcmpW(langs[l].name, L"Rust")) lstrcpyW(q, L"cargo run"); else if (!lstrcmpW(langs[l].name, L"Batch")) _snwprintf(q, 3 * PATHS, L"\"%s\"", p); else if (!lstrcmpW(langs[l].name, L"PowerShell")) _snwprintf(q, 3 * PATHS, L"powershell -NoProfile -ExecutionPolicy Bypass -File \"%s\"", p); else if (!lstrcmpW(langs[l].name, L"Asaan")) { if (!find_asaan(tcc)) { say(L"Asaan was not found on this PC. Install Asaan to run .an files."); return; } _snwprintf(q, 3 * PATHS, L"\"%s\" run \"%s\"", tcc, p); } else if (!lstrcmpW(langs[l].name, L"Dart")) _snwprintf(q, 3 * PATHS, L"dart run \"%s\"", p);
     if (!*q) { static const WCHAR *with[][2] = { { L"Ruby", L"ruby" }, { L"Perl", L"perl" }, { L"Lua", L"lua" }, { L"R", L"Rscript" }, { L"Swift", L"swift" }, { L"Groovy", L"groovy" }, { L"Elixir", L"elixir" }, { L"Haskell", L"runghc" }, { L"Zig", L"zig run" } }; int i; for (i = 0; i < 9; i++) if (!lstrcmpW(langs[l].name, with[i][0])) _snwprintf(q, 3 * PATHS, L"%s \"%s\"", with[i][1], p); }
     if (!*q) { say(L"%s files can't be run. Open a C#, JavaScript, TypeScript, PHP, Python, C, Asaan or HTML file.", langs[l].name); return; }
+    siteAgain = l == L_ASAAN && !lstrcmpiW(siteFile, p) ? site_port() : 0; if (l == L_ASAAN) { lstrcpynW(siteFile, p, PATHS); siteRunAt = GetTickCount(); }
     stop_site(); stop_run(); *note = 0; noteUntil = 0;
     _snwprintf(c, 4000, L"cmd.exe /s /k \"%s\"", q); c[3999] = 0; _snwprintf(title, 80, L"Run: %.60s", leaf(p)); open_terminal(c, dir, title, l == L_ASAAN ? 2 : 1);
 }
@@ -772,7 +778,7 @@ static int show_menu(HMENU m, int x, int y)                 /* gives what was pi
 }
 static int command_icon(int c)
 {
-    static const int a[][2] = { { C_FEEDBACK, G_CHAT }, { C_UPDATE, 0xE896 }, { C_NEWPROJ, G_PROJECT }, { C_NEW, 0xE7C3 }, { C_NEWHERE, 0xE7C3 }, { C_NEWDIR, 0xE8F4 }, { C_OPEN, 0xE8E5 }, { C_OPENDIR, 0xE8B7 }, { C_SAVE, G_SAVE }, { C_SAVEAS, G_SAVE }, { C_SAVEALL, G_SAVE }, { C_CLOSETAB, 0xE8BB }, { C_SETTINGS, 0xE713 }, { C_UNDO, G_UNDO }, { C_REDO, G_REDO }, { C_CUT, G_CUT }, { C_COPY, G_COPY }, { C_PASTE, G_PASTE },
+    static const int a[][2] = { { C_FEEDBACK, G_CHAT }, { C_UPDATE, 0xE896 }, { C_NEWPROJ, G_PROJECT }, { C_NEW, 0xE7C3 }, { C_NEWWINDOW, G_DESKTOP }, { C_DIRWINDOW, 0xE8B7 }, { C_ROWWINDOW, G_DESKTOP }, { C_NEWHERE, 0xE7C3 }, { C_NEWDIR, 0xE8F4 }, { C_OPEN, 0xE8E5 }, { C_OPENDIR, 0xE8B7 }, { C_SAVE, G_SAVE }, { C_SAVEAS, G_SAVE }, { C_SAVEALL, G_SAVE }, { C_CLOSETAB, 0xE8BB }, { C_SETTINGS, 0xE713 }, { C_UNDO, G_UNDO }, { C_REDO, G_REDO }, { C_CUT, G_CUT }, { C_COPY, G_COPY }, { C_PASTE, G_PASTE },
         { C_FIND, 0xE721 }, { C_FINDFILES, 0xE721 }, { C_REPLACE, 0xE8AB }, { C_REPLFILES, 0xE8AB }, { C_FORMAT, G_LINES }, { C_COMMENT, G_NOTE }, { C_PALETTE, G_LINES }, { C_VIEWFILES, 0xE8A5 }, { C_VIEWSEARCH, 0xE721 }, { C_TERMINAL, 0xE756 }, { C_NEWTERM, 0xE710 }, { C_TERMHERE, 0xE756 }, { C_QUICK, 0xE721 }, { C_BIGGER, 0xE710 }, { C_SMALLER, 0xE738 },
         { C_RUN, 0xE768 }, { C_STOP, G_STOP }, { C_SERVE, 0xE774 }, { C_STOPSERVE, G_STOP }, { C_PREVIEW, G_SIDE }, { C_DUPLICATE, G_COPY }, { C_RENAME, 0xE70F }, { C_DELETE, G_BIN }, { C_REVEAL, 0xE8B7 }, { C_REFRESH, 0xE72C }, { C_KEYS, 0xE765 }, { C_ABOUT, 0xE946 }, { C_UNINSTALL, G_BIN }, { C_NEXT, 0xE74B }, { C_PREV, 0xE74A }, { C_MOVEUP, 0xE74A }, { C_MOVEDOWN, 0xE74B }, { 0, 0 } };
     int i; for (i = 0; a[i][0]; i++) if (a[i][0] == c) return a[i][1]; return 0;
@@ -833,6 +839,9 @@ static void run_command(int c)
     case C_NEW: new_doc(); break;
     case C_OPEN: *many = 0; if (file_dialog(0, many, 16000, 0)) { WCHAR *s = many + lstrlenW(many) + 1; if (!*s) open_file(many, 0); else for (; *s; s += lstrlenW(s) + 1) if (join(p, many, s)) open_file(p, 0); focus_text(); } break;
     case C_OPENDIR: if (folder_dialog(p)) set_root(p); break;
+    case C_NEWWINDOW: new_window(0); break;
+    case C_DIRWINDOW: if (folder_dialog(p)) new_window(p); break;
+    case C_ROWWINDOW: target_path(p); if (*p && !is_dir(p)) { WCHAR q[PATHS]; lstrcpynW(q, p, PATHS); folder_of(q, p); } if (*p) new_window(p); else say(L"Open a file or a folder first."); break;
     case C_CLOSEDIR: set_root(L""); break;
     case C_SAVE: save_doc(D, 0); break;
     case C_SAVEAS: save_doc(D, 1); break;
@@ -874,7 +883,7 @@ static void run_command(int c)
     case C_TRIM: trim_lines(); break;
     case C_SUGGEST: suggest(1); break;
     case C_PALETTE: open_quick(1, L">"); break;
-    case C_SERVE: if (focusAt != AT_TREE && D) { if ((dirty(D) || !D->path) && !save_doc(D, 0)) break; } web_path(p); if (*p) { Doc *d = find_doc(p); if (d && dirty(d) && !save_doc(d, 0)) break; if (is_file(p) && lang_of(p) == L_ASAAN) { if (site_port()) open_site(site_port()); else { open_file(p, 0); run_file(); } break; } open_served(p); } else say(L"Open a file or a folder first."); break;
+    case C_SERVE: if (focusAt != AT_TREE && D) { if ((dirty(D) || !D->path) && !save_doc(D, 0)) break; } web_path(p); if (*p) { Doc *d = find_doc(p); if (d && dirty(d) && !save_doc(d, 0)) break; if (is_file(p) && lang_of(p) == L_ASAAN) { if (site_port()) open_site(site_port(), 0); else if (!lstrcmpiW(siteFile, p) && GetTickCount() - siteRunAt < 3000) say(L"The website is starting..."); else { open_file(p, 0); run_file(); } break; } open_served(p); } else say(L"Open a file or a folder first."); break;
     case C_STOPSERVE: if (server_on()) stop_server(); else say(L"The server is not running."); break;
     case C_PORTS: port_menu(); break;
     case C_NEWPROJ: if (newOn) new_close(); else new_open(); break;
@@ -1103,7 +1112,8 @@ static void click(int x, int y, int mods)
     case Z_MIN: ShowWindow(wnd, SW_MINIMIZE); break;
     case Z_MAX: ShowWindow(wnd, IsZoomed(wnd) ? SW_RESTORE : SW_MAXIMIZE); break;
     case Z_CLOSE: PostMessageW(wnd, WM_CLOSE, 0, 0); break;
-    case Z_CMD: if (z.arg == C_SERVE && D) focusAt = AT_TEXT; if (z.arg == C_RUN || z.arg == C_VIEWFILES) focusAt = focusAt == AT_TREE ? AT_TREE : AT_TEXT; if (z.arg == C_VIEWFILES && sideOn && view == V_FILES) { sideOn = 0; redraw(); } else if (z.arg == C_VIEWSEARCH && sideOn && view == V_SEARCH) { sideOn = 0; focus_text(); } else run_command(z.arg); break;
+    case Z_CMD: if ((z.arg == C_STOPSERVE || z.arg == C_STOP) && now - srvSince < 800) break;      /* the second click of a double-click on Start */
+        if (z.arg == C_SERVE && D) focusAt = AT_TEXT; if (z.arg == C_RUN || z.arg == C_VIEWFILES) focusAt = focusAt == AT_TREE ? AT_TREE : AT_TEXT; if (z.arg == C_VIEWFILES && sideOn && view == V_FILES) { sideOn = 0; redraw(); } else if (z.arg == C_VIEWSEARCH && sideOn && view == V_SEARCH) { sideOn = 0; focus_text(); } else run_command(z.arg); break;
     case Z_ROOT: if (tree) { tree->open = !tree->open; list_rows(); } focusAt = AT_TREE; focusField = -1; redraw(); break;
     case Z_ROW: if (z.arg >= nRows) break; pick_row(z.arg); focusAt = AT_TREE; focusField = -1; rowMoving = 0; dropRow = -2; start_drag(DR_ROW); redraw(); break;     /* it opens when the button goes up */
     case Z_SET: settings_click(z.arg); break;
@@ -1138,7 +1148,7 @@ static void click(int x, int y, int mods)
     case Z_GROUP: groups[z.arg]->open = !groups[z.arg]->open; redraw(); break;
     case Z_HIT: { Group *g = groups[z.arg >> 16]; Hit h = g->h[z.arg & 0xFFFF]; Doc *d = 0; int i, n = fields[FD_SIDE].n; for (i = 0; i < nDocs; i++) if (!docs[i]->path && !lstrcmpW(doc_name(docs[i]), g->path)) d = docs[i]; if (d) activate(d); else d = open_file(g->path, clicks == 1); if (d) { focus_text(); go_line(h.line, h.col, n); } break; }
     case Z_SUGGEST: sugAt = z.arg; take_suggestion(); break;
-    case Z_RECENT: { WCHAR r[PATHS]; lstrcpynW(r, recent[z.arg], PATHS); if (is_dir(r)) set_root(r); else say(L"That folder is not there any more."); break; }
+    case Z_RECENT: { WCHAR r[PATHS]; lstrcpynW(r, recent[z.arg], PATHS); if (is_dir(r)) { if (mods & CTRL) new_window(r); else set_root(r); } else say(L"That folder is not there any more."); break; }
     case Z_OPT: if (z.arg == 0) optCase = !optCase; else if (z.arg == 1) optWord = !optWord; else if (z.arg == 3) sideCase = !sideCase; else if (z.arg == 4) sideWord = !sideWord; else sideRepl = !sideRepl; if (z.arg == 3 || z.arg == 4) start_search(); redraw(); break;
     case Z_FEXPAND: replOn = !replOn; redraw(); break;
     case Z_FCLOSE: findOn = nFound = 0; focus_text(); break;
@@ -1151,7 +1161,7 @@ static void click(int x, int y, int mods)
 }
 static void right_click(int x, int y)
 {
-    static const int inText[] = { C_CUT, C_COPY, C_PASTE, 0, C_RUN, C_SERVE, 0, C_COMMENT, C_FORMAT, C_ADDALL, 0, C_PALETTE, -1 }, onRow[] = { C_SERVE, C_PREVIEW, 0, C_NEWHERE, C_NEWDIR, 0, C_CUT, C_COPY, C_PASTE, C_DUPLICATE, 0, C_RENAME, C_DELETE, 0, C_COPYPATH, C_COPYREL, C_REVEAL, C_TERMHERE, -1 }, noRow[] = { C_SERVE, C_PREVIEW, 0, C_NEWHERE, C_NEWDIR, C_PASTE, 0, C_REVEAL, C_TERMHERE, C_REFRESH, -1 }, onTab[] = { C_CLOSETAB, C_CLOSEOTHERS, C_CLOSEALL, 0, C_SERVE, C_REVEAL, C_COPYPATH, -1 }, inTerm[] = { C_COPY, C_PASTE, 0, C_NEWTERM, -1 };
+    static const int inText[] = { C_CUT, C_COPY, C_PASTE, 0, C_RUN, C_SERVE, 0, C_COMMENT, C_FORMAT, C_ADDALL, 0, C_PALETTE, -1 }, onRow[] = { C_SERVE, C_PREVIEW, 0, C_NEWHERE, C_NEWDIR, 0, C_CUT, C_COPY, C_PASTE, C_DUPLICATE, 0, C_RENAME, C_DELETE, 0, C_COPYPATH, C_COPYREL, C_REVEAL, C_TERMHERE, C_ROWWINDOW, -1 }, noRow[] = { C_SERVE, C_PREVIEW, 0, C_NEWHERE, C_NEWDIR, C_PASTE, 0, C_REVEAL, C_TERMHERE, C_REFRESH, -1 }, onTab[] = { C_CLOSETAB, C_CLOSEOTHERS, C_CLOSEALL, 0, C_SERVE, C_REVEAL, C_COPYPATH, -1 }, inTerm[] = { C_COPY, C_PASTE, 0, C_NEWTERM, -1 };
     Zone *q = zone_at(x, y), z; int c = 0; WCHAR path[PATHS]; if (!q || quickOn || setOn || fbOn || (newOn && q->id != Z_FIELD)) return; z = *q; if (treeEdit) { *path = 0; if (z.id == Z_ROW && z.arg < nRows) node_path(rows[z.arg], path); leave_name(); if (*path && (z.arg = find_row(path)) < 0) return; UpdateWindow(wnd); }
     if (z.id == Z_TEXT) { Pos t = text_at(x, y); int i, in = 0; focus_text(); for (i = 0; i < D->nCur; i++) in |= has_sel(D->cur + i) && cmp(t, lo(D->cur + i)) >= 0 && cmp(t, hi(D->cur + i)) <= 0; if (!in) one_cur(D, t, t); redraw(); c = pop_menu(inText, x, y); }
     else if (z.id == Z_ROW || z.id == Z_ROOT || (z.id == Z_SIDELIST && view == V_FILES)) { pick_row(z.id == Z_ROW ? z.arg : -1); focusAt = AT_TREE; focusField = -1; redraw(); UpdateWindow(wnd); c = pop_menu(z.id == Z_ROW ? onRow : noRow, x, y); if (z.id != Z_ROW && c == C_REVEAL) {  shell_open(0, root, 0); return; } if (z.id != Z_ROW && c == C_TERMHERE) c = C_NEWTERM; }
@@ -1181,7 +1191,7 @@ static void wheel(int x, int y, int d, int mods, int sideways)
 /* ---------- session: what was open comes back, unsaved text included ---------- */
 static void save_session(void)
 {
-    WCHAR *s = 0, p[PATHS], tmp[PATHS]; int n = 0, cap = 0, i, x; WINDOWPLACEMENT w;
+    WCHAR *s = 0, p[PATHS], tmp[PATHS]; int n = 0, cap = 0, i, x, keep = 0; WINDOWPLACEMENT w;
     w.length = sizeof w; GetWindowPlacement(wnd, &w); s = grow(s, 600, &cap, 2); s[n++] = 0xFEFF;
     n += _snwprintf(s + n, 500, L"W %d %d %d %d %d %d %d %d %d %d\n", w.rcNormalPosition.left, w.rcNormalPosition.top, w.rcNormalPosition.right, w.rcNormalPosition.bottom, w.showCmd == SW_SHOWMAXIMIZED || (w.flags & WPF_RESTORETOMAXIMIZED && w.showCmd == SW_SHOWMINIMIZED), sideOn, MulDiv(sideW, 96, dpi), MulDiv(panelH, 96, dpi), mapOn, codeSize);
     n += _snwprintf(s + n, 90, L"S %d %d %d %d %d %d %d %d\n", autoSave, sugAuto, askDelete, liveOn, portWanted, newTab, pvDev, pvW);
@@ -1189,7 +1199,7 @@ static void save_session(void)
     for (i = nRecent - 1; i >= 0; i--) { s = grow(s, n + PATHS + 10, &cap, 2); n += _snwprintf(s + n, PATHS + 9, L"C %s\n", recent[i]); }
     s = grow(s, n + PATHS + 10, &cap, 2); n += _snwprintf(s + n, PATHS + 9, L"R %s\n", root); if (*newHome) { s = grow(s, n + PATHS + 10, &cap, 2); n += _snwprintf(s + n, PATHS + 9, L"N %s\n", newHome); }
     for (i = 0; i < nDocs; i++) {
-        Doc *d = docs[i]; int saved = dirty(d) || !d->path;
+        Doc *d = docs[i]; int saved = dirty(d) || !d->path; keep |= dirty(d);
         if (saved && d->backedUp != d->ver) {
             int len, lossy, enc = d->enc; BYTE *b; WCHAR q[PATHS]; if (!d->backupId) { d->backupId = nextBackup++; }
             d->enc = UTF8BOM; b = encode(d, &len, &lossy); d->enc = enc; backup_name(d->backupId, p); lstrcpyW(q, p); lstrcatW(q, L"~"); if (put_file(q, b, len) && MoveFileExW(q, p, MOVEFILE_REPLACE_EXISTING)) d->backedUp = d->ver; free(b);
@@ -1197,18 +1207,21 @@ static void save_session(void)
         x = saved ? d->backupId : 0; if (saved && !x && !d->path) continue;
         s = grow(s, n + PATHS + 200, &cap, 2); n += _snwprintf(s + n, PATHS + 199, L"T %d %d %d %d %d %d %d %d %d %u %u %d %d %s\n", d == D, x, d->lang, d->enc, d->eol, d->untitled, d->cur[0].p.l, d->cur[0].p.c, (int)(d->sy / lh), d->stamp.dwHighDateTime, d->stamp.dwLowDateTime, d->tab, d->spaces, d->path ? d->path : L"");
     }
-    join(p, dataDir, L"session.txt"); lstrcpyW(tmp, p); lstrcatW(tmp, L"~"); if (put_file(tmp, (BYTE *)s, n * 2)) MoveFileExW(tmp, p, MOVEFILE_REPLACE_EXISTING); free(s);
+    if (parting && !keep) { s = grow(s, n + 10, &cap, 2); n += _snwprintf(s + n, 9, L"X \n"); }      /* closed by hand while other windows stay open: it does not come back, unless it has unsaved text */
+    session_file(slot, p); lstrcpyW(tmp, p); lstrcatW(tmp, L"~"); if (put_file(tmp, (BYTE *)s, n * 2) && MoveFileExW(tmp, p, MOVEFILE_REPLACE_EXISTING)) share_settings(); free(s);
 }
 static int num(WCHAR **s) { return (int)wcstoul(*s, s, 10); }
 static int snum(WCHAR **s) { return (int)wcstol(*s, s, 10); }
-static void load_session(RECT *r, int *max, WCHAR *folder)
+static void load_session(int k, int how, RECT *r, int *max, WCHAR *folder)      /* how: 0 all, 1 a new window with the looks of window k, 2 only the settings that all windows share */
 {
     WCHAR p[PATHS], *t, *s, *e; int n, enc, len; BYTE *b; Doc *on = 0;
-    join(p, dataDir, L"session.txt"); if (!(b = read_file(p, &n, 0))) return; t = decode(b, n, &enc, &len); free(b); t[len] = 0;
+    session_file(k, p); if (!(b = read_file(p, &n, 0))) return; t = decode(b, n, &enc, &len); free(b); t[len] = 0;
     for (s = t; *s; s = e) {
         WCHAR *a = s + 2; for (e = s; *e && *e != '\n'; e++) ; if (*e) *e++ = 0; if (!*s || !s[1]) continue;
-        if (*s == 'W') { r->left = snum(&a); r->top = snum(&a); r->right = snum(&a); r->bottom = snum(&a); *max = snum(&a); sideOn = snum(&a); sideW = S(snum(&a)); panelH = S(snum(&a)); mapOn = snum(&a); codeSize = within(snum(&a), 8, 40); }
-        else if (*s == 'S') { autoSave = snum(&a); sugAuto = snum(&a); askDelete = snum(&a); liveOn = snum(&a); portWanted = within(snum(&a), 1024, 65000); newTab = within(snum(&a), 1, 8); pvDev = within(snum(&a), 0, 2); pvW = within(snum(&a), 0, 5000); }
+        if (how && (*s == 'R' || *s == 'T')) continue;
+        if (how == 2 && *s == 'W') { for (n = 0; n < 8; n++) snum(&a); mapOn = snum(&a); codeSize = within(snum(&a), 8, 40); }
+        else if (*s == 'W') { r->left = snum(&a); r->top = snum(&a); r->right = snum(&a); r->bottom = snum(&a); *max = snum(&a); sideOn = snum(&a); sideW = S(snum(&a)); panelH = S(snum(&a)); mapOn = snum(&a); codeSize = within(snum(&a), 8, 40); }
+        else if (*s == 'S') { autoSave = snum(&a); sugAuto = snum(&a); askDelete = snum(&a); liveOn = snum(&a); portWanted = within(snum(&a), 1024, 65000); newTab = within(snum(&a), 1, 8); if (how == 2) continue; pvDev = within(snum(&a), 0, 2); pvW = within(snum(&a), 0, 5000); }
         else if (*s == 'U') { upAuto = snum(&a); upHour = snum(&a); if (*a == ' ') a++; lstrcpynW(upWas, a, 20); }
         else if (*s == 'C') add_recent(a); else if (*s == 'R') lstrcpynW(folder, a, PATHS - 300); else if (*s == 'N') lstrcpynW(newHome, a, PATHS - 300);
         else if (*s == 'T') {
@@ -1257,11 +1270,13 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
         if (!IsZoomed(h) && pt.y < S(5)) return pt.x < S(8) ? HTTOPLEFT : pt.x > W - S(8) ? HTTOPRIGHT : HTTOP;
         return pt.y < S(30) && !z ? HTCAPTION : HTCLIENT; }
     case WM_ERASEBKGND: return 1;
+    case WM_SETTEXT: { LONG_PTR s = GetWindowLongPtrW(h, GWL_STYLE); LRESULT r; if (!(s & WS_VISIBLE)) break; SetWindowLongPtrW(h, GWL_STYLE, s & ~WS_VISIBLE); r = DefWindowProcW(h, m, w, l); SetWindowLongPtrW(h, GWL_STYLE, s); return r; }      /* Windows would draw its own title bar over ours */
+    case WM_SETTINGS: take_settings((int)w); return 1;
     case WM_SIZE: if (w != SIZE_MINIMIZED) { make_back(); redraw(); } return 0;
     case WM_GETMINMAXINFO: ((MINMAXINFO *)l)->ptMinTrackSize.x = S(420); ((MINMAXINFO *)l)->ptMinTrackSize.y = S(320); return 0;
     case WM_DPICHANGED: { RECT *r = (RECT *)l; int old = dpi; dpi = HIWORD(w); sideW = MulDiv(sideW, dpi, old); panelH = MulDiv(panelH, dpi, old); make_fonts(); maxW = 0; SetWindowPos(h, 0, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE); redraw(); return 0; }
     case WM_PAINT: {
-        PAINTSTRUCT p; HDC dc = BeginPaint(h, &p); if (stale) { render(); if (pvOn) { static Doc *d; static int v; PostMessageW(h, WM_APP + 21, 0, 0); if (D && (D != d || D->ver != v)) { d = D; v = D->ver; SetTimer(h, T_PV, 250, 0); } } } BitBlt(dc, p.rcPaint.left, p.rcPaint.top, p.rcPaint.right - p.rcPaint.left, p.rcPaint.bottom - p.rcPaint.top, back, p.rcPaint.left, p.rcPaint.top, SRCCOPY);
+        PAINTSTRUCT p; HDC dc; if (stale) window_title(); dc = BeginPaint(h, &p); if (stale) { render(); if (pvOn) { static Doc *d; static int v; PostMessageW(h, WM_APP + 21, 0, 0); if (D && (D != d || D->ver != v)) { d = D; v = D->ver; SetTimer(h, T_PV, 250, 0); } } } BitBlt(dc, p.rcPaint.left, p.rcPaint.top, p.rcPaint.right - p.rcPaint.left, p.rcPaint.bottom - p.rcPaint.top, back, p.rcPaint.left, p.rcPaint.top, SRCCOPY);
         if (caretOn && active) { HBRUSH b = CreateSolidBrush(RGB(174,175,173)); for (i = 0; i < nCars; i++) FillRect(dc, cars + i, b); DeleteObject(b); } EndPaint(h, &p); return 0; }
     case WM_ACTIVATE: active = LOWORD(w) != 0; if (active) { check_disk(); show_caret(); } else { KillTimer(h, T_BLINK); caretOn = 0; tipOn = 0; SetTimer(h, T_IDLE, 200, 0); } redraw(); return 0;
     case WM_TIMER:
@@ -1269,7 +1284,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
         case T_BLINK: caretOn = !caretOn; for (i = 0; i < nCars; i++) InvalidateRect(h, cars + i, 0); break;
         case T_GLIDE: if (!D) { KillTimer(h, w); break; } { double dx = D->tx - D->sx, dy = D->ty - D->sy; if (dx * dx + dy * dy < 1) { D->sx = D->tx; D->sy = D->ty; KillTimer(h, T_GLIDE); } else { D->sx += dx * 0.35; D->sy += dy * 0.35; } redraw(); UpdateWindow(h); } break;
         case T_IDLE: KillTimer(h, T_IDLE); auto_save(); save_session(); break;
-        case T_URL: KillTimer(h, T_URL); if (pvOn) pv_go(openUrl); if (timerQuiet) break; if (!testing) shell_open(0, openUrl, 0); say(L"Serving %.200s", openUrl); break;
+        case T_URL: no_url(); if (pvOn) pv_go(openUrl); if (!timerQuiet) tell_page(); break;
         case T_UPDATE: up_timer(); break;
         case T_PV: KillTimer(h, T_PV); pv_update(); break;
         case T_TREE: KillTimer(h, T_TREE); refreshed(); if (listener && !under(dataDir, root)) { InterlockedIncrement(&liveGen); if (pvOn && GetTickCount() - pvSaved > 2000) pv_reload(); } if (active) check_disk(); break;
@@ -1307,7 +1322,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
     case WM_HITS: { Group *g = (Group *)l; if (g->gen != searchGen) free_group(g); else { add_group(g); redraw(); } return 0; }
     case WM_FOUND: if ((LONG)w == searchGen) { searching = 0; redraw(); } return 0;
     case WM_TREE: SetTimer(h, T_TREE, 300, 0); return 0;
-    case WM_OUT: { Chunk *c = (Chunk *)l; Term *t = term_by(c->id); static DWORD last; if (t) { term_out(t, c->b, c->n); if (t->isRun == 2 && site_ready(t)) open_site(t->site); redraw(); if (GetTickCount() - last > 60) { last = GetTickCount(); UpdateWindow(h); } } return 0; }
+    case WM_OUT: { Chunk *c = (Chunk *)l; Term *t = term_by(c->id); static DWORD last; if (t) { term_out(t, c->b, c->n); if (t->isRun == 2 && site_ready(t)) open_site(t->site, t->site == siteAgain); redraw(); if (GetTickCount() - last > 60) { last = GetTickCount(); UpdateWindow(h); } } return 0; }
     case WM_ENDED: for (i = 0; i < nTerms; i++) if (terms[i]->id == (int)w) { close_term(i); break; } return 0;
     case WM_DROPFILES: { UINT (WINAPI *q)(HANDLE, UINT, WCHAR *, UINT) = from_dll(L"shell32.dll", "DragQueryFileW"); void (WINAPI *f)(HANDLE) = from_dll(L"shell32.dll", "DragFinish"); WCHAR p[PATHS]; BOOL (WINAPI *where)(HANDLE, POINT *) = from_dll(L"shell32.dll", "DragQueryPoint"); int n = q((HANDLE)w, 0xFFFFFFFF, 0, 0), row = -2; WCHAR dir[PATHS];
         if (where && where((HANDLE)w, &pt) && tree) row = row_under(pt.x, pt.y); if (row > -2) row_folder(row, dir);
@@ -1316,18 +1331,19 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
     case WM_MEASUREITEM: if (((MEASUREITEMSTRUCT *)l)->CtlType == 1) { menu_size((MEASUREITEMSTRUCT *)l); return 1; } break;
     case WM_DRAWITEM: if (((DRAWITEMSTRUCT *)l)->CtlType == 1) { menu_line((DRAWITEMSTRUCT *)l); return 1; } break;
     case WM_MENUCHAR: { int k = menu_letter((HMENU)l, LOWORD(w)); return k < 0 ? MAKELONG(0, 1) : MAKELONG(k, 3); }
-    case WM_COPYDATA: { COPYDATASTRUCT *c = (COPYDATASTRUCT *)l; if (IsIconic(h)) ShowWindow(h, SW_RESTORE); SetForegroundWindow(h); if (c->dwData == 7 && c->cbData >= 4 && !((WCHAR *)c->lpData)[c->cbData / 2 - 1]) open_any(c->lpData); return 1; }
+    case WM_COPYDATA: { COPYDATASTRUCT *c = (COPYDATASTRUCT *)l; const WCHAR *p = c->lpData; if (c->cbData < 2 || p[c->cbData / 2 - 1]) return 0; if (c->dwData == 9) return *root && (is_dir(p) ? !lstrcmpiW(p, root) : under(p, root)) ? 2 : 1;      /* does this path belong to this window? */
+        if (IsIconic(h)) ShowWindow(h, SW_RESTORE); SetForegroundWindow(h); if (c->dwData == 7 && *p) open_any(p); return 1; }
     case WM_QUERYENDSESSION: auto_save(); save_session(); return 1;
     case WM_ENDSESSION: if (w) save_session(); return 0;
-    case WM_CLOSE: { int unsafe = 0; auto_save(); save_session(); for (i = 0; i < nDocs; i++) unsafe |= dirty(docs[i]) && docs[i]->backedUp != docs[i]->ver;
-        if (unsafe) for (i = nDocs - 1; i >= 0; i--) if (dirty(docs[i]) && docs[i]->backedUp != docs[i]->ver && !close_doc(docs[i])) return 0;       /* the backup could not be written, so ask */
+    case WM_CLOSE: { int unsafe = 0; auto_save(); parting = others_open(); save_session(); for (i = 0; i < nDocs; i++) unsafe |= dirty(docs[i]) && docs[i]->backedUp != docs[i]->ver;
+        if (unsafe) for (i = nDocs - 1; i >= 0; i--) if (dirty(docs[i]) && docs[i]->backedUp != docs[i]->ver && !close_doc(docs[i])) { parting = 0; return 0; }       /* the backup could not be written, so ask */
         pv_close(); ShowWindow(h, SW_HIDE); { HANDLE t[8]; int n = 0; while (nTerms) { HANDLE q = end_term(nTerms - 1); if (q) t[n++] = q; } if (n) WaitForMultipleObjects(n, t, 1, 3000); } DestroyWindow(h); return 0; }
-    case WM_DESTROY: PostQuitMessage(0); return 0;
+    case WM_DESTROY: if (slotLock) { CloseHandle(slotLock); slotLock = 0; } PostQuitMessage(0); return 0;
     }
     if (testing) {
         if (m == WM_APP + 8) return key_down((int)w, (int)l);
         if (m == WM_APP + 9) { run_command((int)w); return 1; }
-        if (m == WM_APP + 10) switch (w) { case 0: return D ? D->cur[0].p.l : -1; case 1: return D ? D->cur[0].p.c : -1; case 2: return D ? D->nL : -1; case 3: return nDocs; case 4: return D ? D->nCur : 0; case 5: return D ? dirty(D) : 0; case 6: return nHits; case 7: return searching; case 8: return nFound; case 9: return nRows; case 10: return focusAt; case 11: return D ? D->lang : -1; case 12: return nPicks; case 13: return nTerms; case 14: return (int)(D ? D->sy / lh : 0); case 15: return autoSave; case 16: return treeEdit; case 17: return treeAt; case 18: return setOn; case 19: return D ? D->gone : 0; case 20: return sideTop; case 21: return listener ? srvPort : 0; case 22: return phpTerm ? phpPort : 0; case 23: return setSection; case 25: return pvReady; case 27: return newAt; case 28: return newOn; case 29: return fbOn; case 30: return fbState; case 31: return upState; case 32: return upShare; case 33: return site_port(); case 26: return MAKELONG(pvArea.right - pvArea.left, pvArea.bottom - pvArea.top); case 24: return pointer_for((int)l & 0xFF, (int)l >> 8); }
+        if (m == WM_APP + 10) switch (w) { case 0: return D ? D->cur[0].p.l : -1; case 1: return D ? D->cur[0].p.c : -1; case 2: return D ? D->nL : -1; case 3: return nDocs; case 4: return D ? D->nCur : 0; case 5: return D ? dirty(D) : 0; case 6: return nHits; case 7: return searching; case 8: return nFound; case 9: return nRows; case 10: return focusAt; case 11: return D ? D->lang : -1; case 12: return nPicks; case 13: return nTerms; case 14: return (int)(D ? D->sy / lh : 0); case 15: return autoSave; case 16: return treeEdit; case 17: return treeAt; case 18: return setOn; case 19: return D ? D->gone : 0; case 20: return sideTop; case 21: return listener ? srvPort : 0; case 22: return phpTerm ? phpPort : 0; case 23: return setSection; case 25: return pvReady; case 27: return newAt; case 28: return newOn; case 29: return fbOn; case 30: return fbState; case 31: return upState; case 32: return upShare; case 33: return site_port(); case 34: return nOpened; case 35: return slot; case 36: return codeSize; case 37: return nRecent; case 26: return MAKELONG(pvArea.right - pvArea.left, pvArea.bottom - pvArea.top); case 24: return pointer_for((int)l & 0xFF, (int)l >> 8); }
         if (m == WM_APP + 11) for (i = nZones - 1; i >= 0; i--) if (zones[i].id == (int)w && zones[i].arg == (int)l) return MAKELONG((zones[i].r.left + zones[i].r.right) / 2, (zones[i].r.top + zones[i].r.bottom) / 2);
     }
     return DefWindowProcW(h, m, w, l);
@@ -1335,14 +1351,14 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR args, int show)
 {
-    static WCHAR arg[PATHS], first[PATHS], folder[PATHS]; WCHAR *cl = GetCommandLineW(), *cut, name[80]; WNDCLASSW c; MSG m; RECT r, area; int max = 0, i; unsigned hash = 7; HMODULE k32 = GetModuleHandleW(L"kernel32.dll"), ux, dwm; HWND other; UINT (WINAPI *dpiFor)(HWND) = (void *)GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForWindow");
+    static WCHAR arg[PATHS], first[PATHS], folder[PATHS]; WCHAR *cl = GetCommandLineW(), *cut, *name = winName; WNDCLASSW c; MSG m; RECT r, area; int max = 0, i, wanted = 0, blank = 0, cold; unsigned hash = 7; HMODULE k32 = GetModuleHandleW(L"kernel32.dll"), ux, dwm; UINT (WINAPI *dpiFor)(HWND) = (void *)GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForWindow");
     pReplaceFile = (ReplaceFile_t)GetProcAddress(k32, "ReplaceFileW"); MakePc = (void *)GetProcAddress(k32, "CreatePseudoConsole"); SizePc = (void *)GetProcAddress(k32, "ResizePseudoConsole"); ClosePc = (void *)GetProcAddress(k32, "ClosePseudoConsole");
     GetModuleFileNameW(0, exeDir, PATHS); if ((cut = wcsrchr(exeDir, '\\'))) *cut = 0; join(dataDir, exeDir, L"data");
     next_arg(&cl, arg);
-    while (next_arg(&cl, arg)) { if (!lstrcmpW(arg, L"--data")) { if (next_arg(&cl, arg)) GetFullPathNameW(arg, PATHS - 50, dataDir, &cut); } else if (!lstrcmpW(arg, L"--test")) testing = 1; else if (*arg && !*first) GetFullPathNameW(arg, PATHS, first, &cut); }
+    while (next_arg(&cl, arg)) { if (!lstrcmpW(arg, L"--data")) { if (next_arg(&cl, arg)) GetFullPathNameW(arg, PATHS - 50, dataDir, &cut); } else if (!lstrcmpW(arg, L"--test")) testing = 1; else if (!lstrcmpW(arg, L"--slot")) { if (next_arg(&cl, arg)) wanted = within((int)wcstol(arg, 0, 10), 1, MAX_WINDOWS); } else if (*arg && !*first) GetFullPathNameW(arg, PATHS, first, &cut); }
     for (i = 0; dataDir[i]; i++) hash = hash * 31 + low(dataDir[i]); _snwprintf(name, 80, L"Klyntiq.%08x", hash);
-    CreateMutexW(0, 0, name);
-    if (GetLastError() == ERROR_ALREADY_EXISTS) { for (i = 0; i < 40; i++) { if ((other = FindWindowW(name, 0))) { COPYDATASTRUCT cd; DWORD pid; GetWindowThreadProcessId(other, &pid); AllowSetForegroundWindow(pid); cd.dwData = *first ? 7 : 8; cd.cbData = (lstrlenW(first) + 1) * 2; cd.lpData = first; SendMessageW(other, WM_COPYDATA, 0, (LPARAM)&cd); return 0; } Sleep(100); } return 0; }
+    i = lstrlenW(first); if (i > 3 && first[i - 1] == '\\') first[i - 1] = 0; cold = !others_open();
+    if (wanted) { if (!take_slot(wanted)) return 0; } else { if (!cold && *first && hand_over(first)) return 0; if (!choose_slot(first, &blank)) { MessageBoxW(0, L"Too many Klyntiq windows are open. Close one first.", L"Klyntiq", MB_ICONINFORMATION); return 0; } }
     CreateDirectoryW(dataDir, 0); join(arg, dataDir, L"backup"); CreateDirectoryW(arg, 0);
     if ((ux = LoadLibraryW(L"uxtheme.dll"))) { int (WINAPI *mode)(int) = (void *)GetProcAddress(ux, (char *)135); void (WINAPI *flush)(void) = (void *)GetProcAddress(ux, (char *)136); if (GetProcAddress(k32, "CreatePseudoConsole") && mode && flush) { mode(2); flush(); } }       /* dark menus */
     memset(&c, 0, sizeof c); c.lpfnWndProc = proc; c.hInstance = inst; c.lpszClassName = name; c.hIcon = app_icon(GetSystemMetrics(SM_CXICON)); RegisterClassW(&c);
@@ -1351,14 +1367,15 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR args, int show)
     i = area.right - area.left - S(80); if (i > S(1280)) i = S(1280); r.left = area.left + (area.right - area.left - i) / 2; r.right = r.left + i; i = area.bottom - area.top - S(50); if (i > S(820)) i = S(820); r.top = area.top + (area.bottom - area.top - i) / 2; r.bottom = r.top + i;
     if ((dwm = LoadLibraryW(L"dwmapi.dll"))) { HRESULT (WINAPI *set)(HWND, DWORD, void *, DWORD) = (void *)GetProcAddress(dwm, "DwmSetWindowAttribute"); BOOL on = 1; if (set) { set(wnd, 20, &on, 4); set(wnd, 19, &on, 4); } }
     fields[FD_FIND].hint = L"Find"; fields[FD_REPL].hint = L"Replace"; fields[FD_SIDE].hint = L"Search"; fields[FD_SIDEREPL].hint = L"Replace";
-    make_back(); { RECT was = r; load_session(&r, &max, folder); { HMONITOR (WINAPI *mon)(const RECT *, DWORD) = (void *)GetProcAddress(GetModuleHandleW(L"user32.dll"), "MonitorFromRect"); if (r.right - r.left < S(300) || r.bottom - r.top < S(200) || (mon && !mon(&r, 0))) r = was; } } make_fonts();
+    make_back(); { RECT was = r; FILETIME t; int last = newest_slot(&t); if (blank) { if (last) { load_session(last, 1, &r, &max, folder); if (!cold) { OffsetRect(&r, S(30), S(30)); if (r.bottom > area.bottom + S(60)) OffsetRect(&r, 0, area.top - r.top); } } } else { load_session(slot, 0, &r, &max, folder); if (last && last != slot) load_session(last, 2, 0, 0, 0); } lastSig = settings_sig(); { HMONITOR (WINAPI *mon)(const RECT *, DWORD) = (void *)GetProcAddress(GetModuleHandleW(L"user32.dll"), "MonitorFromRect"); if (r.right - r.left < S(300) || r.bottom - r.top < S(200) || (mon && !mon(&r, 0))) r = was; } } make_fonts();
     for (i = 0; i < nDocs; i++) if (docs[i]->sy < 0) docs[i]->sy = docs[i]->ty = (-1 - docs[i]->sy) * lh;
     SetWindowPos(wnd, 0, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_FRAMECHANGED | SWP_NOACTIVATE);
-    if (!max && !*folder && !nRecent && GetEnvironmentVariableW(L"USERPROFILE", arg, PATHS - 50)) { lstrcatW(arg, L"\\Documents\\KlyntiqProjects"); if (is_dir(arg) && !testing) lstrcpyW(folder, arg); }      /* first start: the project folder of the earlier version */
+    if (cold && !max && !*folder && !nRecent && GetEnvironmentVariableW(L"USERPROFILE", arg, PATHS - 50)) { lstrcatW(arg, L"\\Documents\\KlyntiqProjects"); if (is_dir(arg) && !testing) lstrcpyW(folder, arg); }      /* first start: the project folder of the earlier version */
     if (*folder && is_dir(folder)) { int keep = sideOn; set_root(folder); sideOn = keep; }
     if (D) activate(D); if (*first) open_any(first); { void (WINAPI *acc)(HWND, BOOL) = from_dll(L"shell32.dll", "DragAcceptFiles"); if (acc) acc(wnd, 1); }
     ShowWindow(wnd, max ? SW_SHOWMAXIMIZED : show == SW_SHOWMINIMIZED || show == SW_SHOWMINNOACTIVE ? show : SW_SHOWNORMAL); UpdateWindow(wnd); SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1); SetTimer(wnd, T_UPDATE, testing ? 300 : 4000, 0);
     while (GetMessageW(&m, 0, 0, 0) > 0) {
+        if (m.message == WM_KEYDOWN && m.wParam == VK_F5 && m.lParam & 0x40000000) continue;      /* F5 held down starts things only once */
         if (m.hwnd == wnd && (m.message == WM_KEYDOWN || m.message == WM_SYSKEYDOWN) && m.wParam != VK_PROCESSKEY && !(m.message == WM_SYSKEYDOWN && (m.wParam == VK_F4 || m.wParam == VK_SPACE)) && key_down((int)m.wParam, mods_now())) continue;
         if (m.hwnd == wnd && (m.message == WM_KEYDOWN || m.message == WM_SYSKEYDOWN)) { TranslateMessage(&m); if (m.message == WM_SYSKEYDOWN && (m.wParam == VK_F4 || m.wParam == VK_SPACE)) DispatchMessageW(&m); continue; }
         TranslateMessage(&m); DispatchMessageW(&m);

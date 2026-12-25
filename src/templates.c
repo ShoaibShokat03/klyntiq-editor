@@ -70,7 +70,7 @@ static const Template templates[] = {
 #define N_TEMPLATES ((int)(sizeof templates / sizeof *templates))
 static const WCHAR *groupNames[] = { L"Start empty", L"Web", L"Programs", L"Scripts" };
 
-static int newAt = 1, newTop, newShow, newReady[40]; static WCHAR newHome[PATHS], newAuto[80], newErr[160]; static RECT newList;
+static int newAt = 1, newTop, newShow, newReady[40]; static WCHAR newAuto[80], newErr[160]; static RECT newList;
 
 /* ---------- making the project ---------- */
 static int has_tool(const WCHAR *t)

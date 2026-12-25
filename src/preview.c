@@ -99,7 +99,7 @@ static void pv_sizes(void)
 }
 static void pv_click(int a)
 {
-    if (a < 3) pv_device(a); else if (a == 3) { pvTurn = !pvTurn; redraw(); } else if (a == 4) pv_reload(); else if (a == 5) { if (!testing && *pvAt) shell_open(0, pvAt, 0); } else if (a == 6) pv_close(); else pv_sizes();
+    if (a < 3) pv_device(a); else if (a == 3) { pvTurn = !pvTurn; redraw(); } else if (a == 4) pv_reload(); else if (a == 5) { if (*pvAt && open_page(pvAt) == 2) say(L"This page is already open in your browser."); } else if (a == 6) pv_close(); else pv_sizes();
 }
 
 /* ---------- drawing ---------- */

@@ -2,7 +2,7 @@
 
 typedef UINT_PTR Sock;
 typedef struct { short family; WORD port; DWORD addr; char zero[8]; } Addr;
-static int (WINAPI *wsStart)(WORD, void *), (WINAPI *wsBind)(Sock, Addr *, int), (WINAPI *wsListen)(Sock, int), (WINAPI *wsRecv)(Sock, char *, int, int), (WINAPI *wsSend)(Sock, const char *, int, int), (WINAPI *wsClose)(Sock), (WINAPI *wsOpt)(Sock, int, int, const void *, int), (WINAPI *wsShut)(Sock, int);
+static int (WINAPI *wsStart)(WORD, void *), (WINAPI *wsBind)(Sock, Addr *, int), (WINAPI *wsListen)(Sock, int), (WINAPI *wsRecv)(Sock, char *, int, int), (WINAPI *wsSend)(Sock, const char *, int, int), (WINAPI *wsClose)(Sock), (WINAPI *wsOpt)(Sock, int, int, const void *, int), (WINAPI *wsShut)(Sock, int), (WINAPI *wsMode)(Sock, long, unsigned long *), (WINAPI *wsError)(void);
 static Sock (WINAPI *wsSocket)(int, int, int), (WINAPI *wsAccept)(Sock, void *, int *);
 static volatile Sock listener; static WCHAR *volatile srvRoot; static int phpTerm, phpPort; static WCHAR phpRoot[PATHS], openUrl[3 * PATHS]; static volatile LONG liveGen;
 
@@ -32,7 +32,29 @@ static int url_part(const WCHAR *w, char *out, int max)      /* a path as it is 
     out[k] = 0; return k;
 }
 static int share_text(int on); static void pv_go(const WCHAR *url), pv_close(void), pv_reload(void); static int urlQuiet, timerQuiet; static DWORD pvSaved;
-static int live_script(char *out) { return liveOn ? sprintf(out, "<script>(function(){var v='%ld';function p(){fetch('/__klyntiq_live?v='+v).then(function(r){return r.text()}).then(function(t){if(t!=v)location.reload();else p()}).catch(function(){setTimeout(p,1500)})}p()})()</script>", liveGen) : (*out = 0); }
+static int live_script(char *out) { return liveOn ? sprintf(out, "<script>(function(){var v='%ld';function p(){fetch('/__klyntiq_live?v='+v+'&p='+location.pathname).then(function(r){return r.text()}).then(function(t){if(t!=v)location.reload();else p()}).catch(function(){setTimeout(p,1500)})}p()})()</script>", liveGen) : (*out = 0); }
+
+/* Pages that are open in a browser. The script in a page keeps asking for changes, so a page that asks is still open. */
+static CRITICAL_SECTION pageLock; static int pageReady, nOpened, urlWaits; static DWORD srvSince; static struct { char path[600]; int asking; DWORD seen; } pages[40];
+static int page_in(const char *path)
+{
+    int i, at = -1; if (!*path || strlen(path) > 599) return -1; EnterCriticalSection(&pageLock);
+    for (i = 0; i < 40 && at < 0; i++) if (!pages[i].asking && !_stricmp(pages[i].path, path)) at = i; for (i = 0; i < 40 && at < 0; i++) if (!*pages[i].path) at = i; for (i = 0; i < 40 && at < 0; i++) if (!pages[i].asking) at = i;
+    if (at >= 0) { strcpy(pages[at].path, path); pages[at].asking = 1; } LeaveCriticalSection(&pageLock); return at;
+}
+static void page_out(int at, int closed) { if (at < 0) return; EnterCriticalSection(&pageLock); pages[at].asking = 0; pages[at].seen = GetTickCount(); if (closed) *pages[at].path = 0; LeaveCriticalSection(&pageLock); }
+static int page_open(const WCHAR *url, int before)            /* before: also a page that was open when the server stopped */
+{
+    char p[600]; const WCHAR *s; int i, yes = 0; if (!pageReady || !listener || wcsncmp(url, L"http://localhost:", 17) || wcstol(url + 17, 0, 10) != srvPort || !(s = wcschr(url + 17, '/')) || lstrlenW(s) > 599) return 0;
+    for (i = 0; (p[i] = (char)s[i]); i++) ; EnterCriticalSection(&pageLock); for (i = 0; i < 40; i++) if (!_stricmp(pages[i].path, p)) yes |= pages[i].asking || before || GetTickCount() - pages[i].seen < 2000; LeaveCriticalSection(&pageLock); return yes;
+}
+static int hung_up(Sock s) { unsigned long on = 1; char c; int n, bad = 0; wsMode(s, (long)0x8004667E, &on); n = wsRecv(s, &c, 1, 2); if (n < 0) bad = wsError() != 10035; on = 0; wsMode(s, (long)0x8004667E, &on); return !n || bad; }
+/* Opens an address or a file in the browser, but only once: not again while it is open there, or when the key or button is pressed many times. 1 opened, 2 open already, 0 failed */
+static int open_page(const WCHAR *url)
+{
+    static WCHAR was[3 * PATHS]; static DWORD at; if (!lstrcmpiW(was, url) && GetTickCount() - at < 3000) { at = GetTickCount(); return 2; } if (page_open(url, 0)) return 2;
+    if (!testing && !shell_open(0, url, 0)) return 0; nOpened++; lstrcpynW(was, url, 3 * PATHS); at = GetTickCount(); return 1;
+}
 
 static void list_folder(Sock s, const WCHAR *dir, const char *url, int head)
 {
@@ -113,7 +135,8 @@ static void handle(Sock s, char *req, char *lower)
     host = strstr(lower, "\r\nhost: "); host = host ? host + 8 : ""; n = !strncmp(host, "localhost", 9) || !strncmp(host, "127.0.0.1", 9) ? host[9] : 'x';
     if (n != ':' && n != '\r') { answer(s, "403 Forbidden", "text/plain", "Wrong address.", 14, head, ""); return; }      /* another web site must not read these files through a name of its own */
     if (!strncmp(url, "/__klyntiq_live", 15)) {
-        LONG was = strchr(url, '=') ? strtol(strchr(url, '=') + 1, 0, 10) : 0; char v[20]; for (n = 0; n < 130 && listener && was == liveGen; n++) Sleep(150);
+        LONG was = strchr(url, '=') ? strtol(strchr(url, '=') + 1, 0, 10) : 0; char v[20], *who = strstr(url, "&p="); int gone = 0, at = who && !strstr(lower, "klyntiqpreview") ? page_in(who + 3) : -1;
+        for (n = 0; n < 130 && listener && was == liveGen && !(gone = hung_up(s)); n++) Sleep(150); page_out(at, gone); if (gone) return;
         n = sprintf(v, "%ld", liveGen); answer(s, "200 OK", "text/plain", v, n, head, ""); return;
     }
     if ((e = strpbrk(url, "?#"))) *e = 0; lstrcpynW(top, srvRoot, PATHS);
@@ -151,8 +174,8 @@ static Sock take_port(int *port)                /* the wanted port, or the next 
 {
     static int ready; DWORD who; char data[600]; const WCHAR *w = L"ws2_32.dll"; Addr a; Sock s; int i, one = 1;
     if (!ready) {
-        wsStart = from_dll(w, "WSAStartup"); wsSocket = from_dll(w, "socket"); wsBind = from_dll(w, "bind"); wsListen = from_dll(w, "listen"); wsAccept = from_dll(w, "accept"); wsRecv = from_dll(w, "recv"); wsSend = from_dll(w, "send"); wsClose = from_dll(w, "closesocket"); wsOpt = from_dll(w, "setsockopt"); wsShut = from_dll(w, "shutdown");
-        if (!wsStart || !wsShut || wsStart(0x202, data)) return 0; ready = 1;
+        wsStart = from_dll(w, "WSAStartup"); wsSocket = from_dll(w, "socket"); wsBind = from_dll(w, "bind"); wsListen = from_dll(w, "listen"); wsAccept = from_dll(w, "accept"); wsRecv = from_dll(w, "recv"); wsSend = from_dll(w, "send"); wsClose = from_dll(w, "closesocket"); wsOpt = from_dll(w, "setsockopt"); wsShut = from_dll(w, "shutdown"); wsMode = from_dll(w, "ioctlsocket"); wsError = from_dll(w, "WSAGetLastError");
+        if (!wsStart || !wsShut || !wsMode || !wsError || wsStart(0x202, data)) return 0; InitializeCriticalSection(&pageLock); pageReady = ready = 1;
     }
     for (i = 0; i < 60; i++, ++*port) {
         if (port_user(*port, &who)) continue;
@@ -166,18 +189,24 @@ static int srv_php(void) { return phpPort; }
 static const WCHAR *srv_top(void) { return srvRoot; }
 static int server_on(void) { return listener || (phpTerm && term_by(phpTerm)); }
 static int server_port(void) { return listener ? srvPort : server_on() ? phpPort : portWanted; }
-static void close_static(void) { Sock s = listener; listener = 0; if (s) wsClose(s); }
+static void no_url(void) { KillTimer(wnd, T_URL); urlWaits = 0; }
+static void close_static(void) { Sock s = listener; listener = 0; if (s) { wsClose(s); no_url(); } }
 static void close_php(void)
 {
-    int i, was = phpTerm != 0; DWORD who; if (phpTerm) for (i = 0; i < nTerms; i++) if (terms[i]->id == phpTerm) { close_term(i); break; } phpTerm = 0; for (i = 0; was && i < 20 && port_user(phpPort, &who); i++) Sleep(50);
+    int i, was = phpTerm != 0; DWORD who; if (was) no_url(); if (phpTerm) for (i = 0; i < nTerms; i++) if (terms[i]->id == phpTerm) { close_term(i); break; } phpTerm = 0; for (i = 0; was && i < 20 && port_user(phpPort, &who); i++) Sleep(50);
 }
 static void stop_server(void) { int was = server_on(); close_static(); close_php(); pv_close(); if (was) say(L"Server stopped"); redraw(); }
 static void saved_file(const WCHAR *p) { pvSaved = GetTickCount(); if (pvOn && !listener && under(p, phpRoot)) pv_reload(); if (listener && under(p, srvRoot)) InterlockedIncrement(&liveGen); }
 
-static void show_url(int port, const WCHAR *top, const WCHAR *path, int wait)
+static void tell_page(void)
 {
-    char u[4 * PATHS]; const WCHAR *r = path + lstrlenW(top); while (*r == '\\') r++; url_part(r, u, sizeof u); _snwprintf(openUrl, 3 * PATHS, L"http://localhost:%d/%S%s", port, u, *r && is_dir(path) ? L"/" : L""); openUrl[3 * PATHS - 1] = 0;
-    timerQuiet = urlQuiet; if (wait) { SetTimer(wnd, T_URL, 900, 0); return; } if (pvOn) pv_go(openUrl); if (urlQuiet) return; if (!testing && !shell_open(0, openUrl, 0)) say(L"Could not open the browser. The address is %.200s", openUrl); else say(L"Serving the folder %.60s at %.200s", leaf(top), openUrl);
+    int k = open_page(openUrl); if (!k) say(L"Could not open the browser. The address is %.200s", openUrl); else if (k == 2) say(L"This page is already open in your browser: %.200s", openUrl); else say(L"Serving the folder %.60s at %.200s", leaf(listener ? srvRoot : phpRoot), openUrl);
+}
+static void show_url(int port, const WCHAR *top, const WCHAR *path, int wait)      /* wait: until the server is ready. Below 0: the server was just started, so a page that was open before gets time to come back */
+{
+    static WCHAR last[3 * PATHS]; char u[4 * PATHS]; const WCHAR *r = path + lstrlenW(top); while (*r == '\\') r++; url_part(r, u, sizeof u); _snwprintf(openUrl, 3 * PATHS, L"http://localhost:%d/%S%s", port, u, *r && is_dir(path) ? L"/" : L""); openUrl[3 * PATHS - 1] = 0;
+    if (!wait && urlWaits) { timerQuiet = urlQuiet && (timerQuiet || lstrcmpiW(last, openUrl)); lstrcpyW(last, openUrl); return; } lstrcpyW(last, openUrl);      /* it opens in a moment anyway */
+    if (wait < 0) wait = !urlQuiet && page_open(openUrl, 1) ? 2300 : 0; timerQuiet = urlQuiet; if (wait) { urlWaits = 1; SetTimer(wnd, T_URL, wait, 0); return; } if (pvOn) pv_go(openUrl); if (!urlQuiet) tell_page();
 }
 /* The top of the site for a file: its own folder, or the folder above it that has the start page, so a page in "pages" still finds "../css". The folder with all your projects is not used. */
 static void site_of(const WCHAR *file, WCHAR *top)
@@ -188,7 +217,7 @@ static void site_of(const WCHAR *file, WCHAR *top)
 static WCHAR lastServed[PATHS];
 static void open_served(const WCHAR *path)      /* a file, or a folder which then is the top of the site */
 {
-    WCHAR top[PATHS], p[PATHS], php[PATHS], q[3 * PATHS], c[4 * PATHS], *f; int dir = is_dir(path), port, isPhp; const WCHAR *e = wcsrchr(leaf(path), '.');
+    WCHAR top[PATHS], p[PATHS], php[PATHS], q[3 * PATHS], c[4 * PATHS], *f; int dir = is_dir(path), port, isPhp, started = 0; const WCHAR *e = wcsrchr(leaf(path), '.');
     lstrcpynW(p, path, PATHS); if (!dir && !is_file(p)) { say(L"Save the file first."); return; } lstrcpyW(lastServed, p);
     isPhp = dir ? join(q, p, L"index.php") && is_file(q) && !(join(q, p, L"index.html") && is_file(q)) : e && !lstrcmpiW(e, L".php");
     if (dir) lstrcpyW(top, p); else site_of(p, top);
@@ -197,15 +226,16 @@ static void open_served(const WCHAR *path)      /* a file, or a folder which the
         if (phpTerm && term_by(phpTerm) && !lstrcmpiW(phpRoot, top)) { show_url(phpPort, phpRoot, p, 0); return; }
         close_php(); close_static(); port = portWanted; { Sock s = take_port(&port); if (!s) { say(L"No free port was found for the server."); return; } wsClose(s); }
         lstrcpyW(phpRoot, top); phpPort = port; _snwprintf(c, 4 * PATHS, L"cmd.exe /s /k \"\"%s\" -S 127.0.0.1:%d -t \"%s\"\"", php, port, top); c[4 * PATHS - 1] = 0;
-        phpTerm = open_terminal(c, top, L"PHP server", 0); if (phpTerm) { focusAt = D ? AT_TEXT : AT_NONE; show_url(port, top, p, 1); } return;
+        phpTerm = open_terminal(c, top, L"PHP server", 0); if (phpTerm) { focusAt = D ? AT_TEXT : AT_NONE; show_url(port, top, p, 900); srvSince = GetTickCount(); } return;
     }
     if (phpTerm && term_by(phpTerm) && !lstrcmpiW(phpRoot, top)) { show_url(phpPort, phpRoot, p, 0); return; }      /* the PHP server can send this file too */
     close_php();
     if (!listener || lstrcmpiW(srvRoot, top)) {
         srvRoot = dup(top);                     /* the old text may still be read by a page being sent, so it is not freed */
-        if (!listener) { Sock s; port = portWanted; s = take_port(&port); if (!s) { say(L"No free port was found for the server."); return; } srvPort = port; if (!liveGen) liveGen = (GetTickCount() & 0xFFFFFF) + 1; listener = s; start_thread(serve, (void *)s); }
+        if (!listener) { Sock s; port = portWanted; s = take_port(&port); if (!s) { say(L"No free port was found for the server."); return; } srvPort = port; if (!liveGen) liveGen = (GetTickCount() & 0xFFFFFF) + 1; else InterlockedIncrement(&liveGen); listener = s; started = 1; start_thread(serve, (void *)s); }
+        else InterlockedIncrement(&liveGen);    /* open pages now belong to another folder */
     }
-    show_url(srvPort, srvRoot, p, 0); redraw();
+    show_url(srvPort, srvRoot, p, started ? -1 : 0); if (started) srvSince = GetTickCount(); redraw();
 }
 
 /* ---------- choosing the port ---------- */

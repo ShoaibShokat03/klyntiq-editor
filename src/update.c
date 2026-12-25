@@ -74,7 +74,7 @@ static void up_go(void)                         /* the Update button, the menu a
 {
     WCHAR m[400]; if (upState == UP_NONE) { up_check(1); return; } if (upState != UP_READY) return;
     if (!up_can()) { if (testing) say(L"release page"); else if (shell_open(0, REPO L"/latest", 0)) say(L"Download the new setup from the page in your browser."); return; }
-    _snwprintf(m, 400, L"Update Klyntiq from " VERSION L" to %s?\n\nKlyntiq closes and opens again by itself. Your open files, unsaved text and settings are kept.%s", upNew.version, nTerms || server_on() ? L"\n\nRunning terminals and the HTTP server are stopped." : L"");
+    _snwprintf(m, 400, L"Update Klyntiq from " VERSION L" to %s?\n\nAll Klyntiq windows close and open again by themselves. Your open files, unsaved text and settings are kept.%s", upNew.version, nTerms || server_on() ? L"\n\nRunning terminals and the HTTP server are stopped." : L"");
     if (!testing && MessageBoxW(wnd, m, L"Update Klyntiq", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK) return;
     upShare = 0; upState = UP_LOADING; up_text(L"Downloading the update..."); start_thread(load_thread, 0);
 }
