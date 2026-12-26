@@ -4,8 +4,9 @@ enum { K_SWITCH, K_STEP, K_BUTTON, K_DANGER, K_FOLDER, K_PORT };
 typedef struct { int section, kind, id; int *value; const WCHAR *name, *what, *button; } Setting;
 static const struct { int glyph; const WCHAR *name, *what; } sections[] = {
     { 0xE8A5, L"Files", L"Saving and deleting" }, { 0xE70F, L"Editor", L"Text and typing" }, { 0xE790, L"Appearance", L"What is on the screen" }, { 0xE774, L"HTTP server", L"Open your pages in the browser from http://localhost" },
-    { 0xE765, L"Keyboard shortcuts", L"Click one to run it" }, { 0xE946, L"About and uninstall", L"Klyntiq, a small and fast code editor" } };
-enum { N_SECTIONS = 6, S_KEYS = 4, S_ABOUT = 5 };
+    { G_PHONE, L"Apps and phones", L"Tools for Android, iPhone, Windows and Mac apps, and their sizes" }, { 0xE765, L"Keyboard shortcuts", L"Click one to run it" }, { 0xE946, L"About and uninstall", L"Klyntiq, a small and fast code editor" } };
+static WCHAR pcWhat[300], usbWhat[300], emuWhat[400], flutWhat[300], studWhat[300], usbButton[20] = L"Download", emuButton[20] = L"Download"; static void phone_measure(int full), phone_texts(void);      /* from apps.c */
+enum { N_SECTIONS = 7, S_PHONES = 4, S_KEYS = 5, S_ABOUT = 6 };
 static const Setting settings[] = {
     { 0, K_SWITCH, C_AUTOSAVE, &autoSave, L"Auto Save", L"Save a file one second after you stop typing, and when you leave the window. New files must be saved once with Ctrl+S." },
     { 0, K_SWITCH, 0, &askDelete, L"Ask before deleting", L"Ask before a file or folder goes to the Recycle Bin. Files with unsaved changes always ask." },
@@ -14,21 +15,29 @@ static const Setting settings[] = {
     { 1, K_STEP, 2, &newTab, L"Indentation of new files", L"Spaces for each level. Files that already have indentation keep their own." },
     { 1, K_SWITCH, 0, &sugAuto, L"Suggestions while typing", L"Show words that fit. When this is off, Ctrl+Space still shows them." },
     { 1, K_SWITCH, C_WRAP, &wrapOn, L"Word wrap", L"Long lines go on in the next row, so nothing is hidden at the right. Alt+Z does the same." },
+    { 1, K_SWITCH, C_CHECK, &chkOn, L"Check for mistakes", L"A red line under what is wrong, a moment after you stop typing. PHP, Node.js, Python, Go or Asaan must be on this PC. JSON always works." },
+    { 1, K_SWITCH, C_FMTSAVE, &fmtOn, L"Format when I save", L"Uses the Prettier, Black or Ruff of the project, or gofmt. Runs the formatter that is inside the project folder." },
+    { 1, K_BUTTON, C_SNIPPETS, 0, L"My snippets", L"A short word and Tab become a piece of code. Klyntiq has some for most languages, and you can write your own.", L"Edit" },
     { 2, K_SWITCH, 0, &mapOn, L"Minimap", L"A small picture of the whole file on the right side." },
     { 2, K_SWITCH, 0, &sideOn, L"Side bar", L"Explorer and search on the left side. Ctrl+B does the same." },
     { 3, K_SWITCH, 0, &liveOn, L"Reload pages when I save", L"Pages open in the browser load again after you save a file." },
     { 3, K_PORT, C_PORTS, &portWanted, L"Port", L"The number in the address. Click it to see which ports are free. If it is busy at the start, the next free one is used." },
     { 3, K_BUTTON, C_SERVE, 0, L"Open the current file", L"The same as the Start button above the text. The address starts with http, not https. Only this PC can open it.", L"Open" },
     { 3, K_BUTTON, C_STOPSERVE, 0, L"Stop the server", L"Pages that are open in the browser stop working.", L"Stop" },
-    { 5, K_BUTTON, C_UPDATE, 0, L"Updates", upWhat, upButton },
-    { 5, K_SWITCH, 0, &upAuto, L"Look for updates by itself", L"Asks GitHub for the newest version twice a day. An Update button then appears at the top. Nothing is installed until you press it." },
-    { 5, K_BUTTON, C_FEEDBACK, 0, L"Send feedback", L"Tell us about a problem or an idea, without leaving Klyntiq.", L"Write" },
-    { 5, K_BUTTON, C_ABOUT, 0, L"About Klyntiq", L"Written in C with the Windows API. Your files and text are never sent.", L"Show" },
-    { 5, K_DANGER, C_UNINSTALL, 0, L"Uninstall Klyntiq", L"Removes the program and its shortcuts. Your projects, settings and unsaved text stay on this PC.", L"Uninstall" } };
+    { 4, K_BUTTON, C_PHONES, 0, L"This PC", pcWhat, L"Check again" },
+    { 4, K_BUTTON, C_USBTOOLS, 0, L"USB phone tools", usbWhat, usbButton },
+    { 4, K_BUTTON, C_EMULATOR, 0, L"Android emulator", emuWhat, emuButton },
+    { 4, K_BUTTON, C_FLUTTER, 0, L"Flutter", flutWhat, L"Web page" },
+    { 4, K_BUTTON, C_STUDIO, 0, L"Android Studio", studWhat, L"Web page" },
+    { 6, K_BUTTON, C_UPDATE, 0, L"Updates", upWhat, upButton },
+    { 6, K_SWITCH, 0, &upAuto, L"Look for updates by itself", L"Asks GitHub for the newest version every few hours. An Update button then appears at the top. Nothing is installed until you press it." },
+    { 6, K_BUTTON, C_FEEDBACK, 0, L"Send feedback", L"Tell us about a problem or an idea, without leaving Klyntiq.", L"Write" },
+    { 6, K_BUTTON, C_ABOUT, 0, L"About Klyntiq", L"Written in C with the Windows API. Your files and text are never sent.", L"Show" },
+    { 6, K_DANGER, C_UNINSTALL, 0, L"Uninstall Klyntiq", L"Removes the program and its shortcuts. Your projects, settings and unsaved text stay on this PC.", L"Uninstall" } };
 enum { N_SETTINGS = sizeof settings / sizeof *settings };
 
 static int first_of(int section) { int i; for (i = 0; i < N_SETTINGS; i++) if (settings[i].section == section) return i; return -1; }
-static void pick_section(int s) { setSection = (s + N_SECTIONS) % N_SECTIONS; setAt = first_of(setSection); setTop = 0; redraw(); }
+static void pick_section(int s) { setSection = (s + N_SECTIONS) % N_SECTIONS; setAt = first_of(setSection); setTop = 0; if (setSection == S_PHONES) { phone_texts(); phone_measure(1); } redraw(); }
 static void zoom(int size);
 static void use_setting(int i, int by)
 {
@@ -58,7 +67,7 @@ static int settings_key(int vk)
 static int setting_h(int i, int w) { RECT m = rc(0, 0, w - S(170), 1000); int h; SelectObject(back, font[F_SMALL]); DrawTextW(back, settings[i].what, -1, &m, DT_WORDBREAK | DT_NOPREFIX | DT_CALCRECT); h = S(44) + m.bottom; return h < S(62) ? S(62) : h; }
 static void draw_settings(void)
 {
-    int top = S(30), thin = W < S(640), nav = thin ? S(52) : W < S(800) ? S(190) : S(240), x = nav + (W < S(800) ? S(20) : S(48)), w = W - x - S(W < S(800) ? 20 : 32), nr = H - top < S(330) ? (H - top - S(82)) / 6 : S(38), y, i, row, bottom = H - S(16); WCHAR t[80];
+    int top = S(30), thin = W < S(640), nav = thin ? S(52) : W < S(800) ? S(190) : S(240), x = nav + (W < S(800) ? S(20) : S(48)), w = W - x - S(W < S(800) ? 20 : 32), nr = H - top < S(368) ? (H - top - S(82)) / N_SECTIONS : S(38), y, i, row, bottom = H - S(16); WCHAR t[80];
     if (w > S(760)) w = S(760); box(0, top, W, H - top, C_EDIT); box(0, top, nav, H - top, C_SIDE); zone(0, top, W, H - top, Z_DEAD, 7);
     if (!thin) text(F_BIG, C_WHITE, S(20), top + S(14), nav - S(24), S(44), L"Settings", -1, DT_END_ELLIPSIS);
     for (i = 0; i < N_SECTIONS; i++) {

@@ -70,12 +70,12 @@ static DWORD WINAPI load_thread(void *x)
     free(b); PostMessageW(wnd, WM_UPDATE, 2, (LPARAM)why); return 0;
 }
 static int up_can(void) { WCHAR p[PATHS]; join(p, exeDir, L"src\\main.c"); if (is_file(p)) return 0; join(p, exeDir, L"Uninstall.exe"); return is_file(p) && *upNew.url && upNew.hash[0] && from_dll(L"bcrypt.dll", "BCryptHash"); }      /* only a copy that the setup made */
-static void up_go(void)                         /* the Update button, the menu and the settings */
+static void up_go(void)                         /* the Update button, the menu and the settings. One click is enough; it only asks when something is running that would stop */
 {
-    WCHAR m[400]; if (upState == UP_NONE) { up_check(1); return; } if (upState != UP_READY) return;
+    WCHAR m[400]; int stops = server_on(), i; for (i = 0; i < nTerms; i++) if (has_child(terms[i]->pid)) stops = 1; if (upState == UP_NONE) { up_check(1); return; } if (upState != UP_READY) return;
     if (!up_can()) { if (testing) say(L"release page"); else if (shell_open(0, REPO L"/latest", 0)) say(L"Download the new setup from the page in your browser."); return; }
-    _snwprintf(m, 400, L"Update Klyntiq from " VERSION L" to %s?\n\nAll Klyntiq windows close and open again by themselves. Your open files, unsaved text and settings are kept.%s", upNew.version, nTerms || server_on() ? L"\n\nRunning terminals and the HTTP server are stopped." : L"");
-    if (!testing && MessageBoxW(wnd, m, L"Update Klyntiq", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK) return;
+    _snwprintf(m, 400, L"Update Klyntiq from " VERSION L" to %s?\n\nThis stops the programs in your terminals and the HTTP server. Your open files, unsaved text and settings are kept.", upNew.version);
+    if (stops && !testing && MessageBoxW(wnd, m, L"Update Klyntiq", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK) return;
     upShare = 0; upState = UP_LOADING; up_text(L"Downloading the update..."); start_thread(load_thread, 0);
 }
 static void up_loaded(const WCHAR *why)
@@ -89,5 +89,5 @@ static void up_timer(void)                      /* a few seconds after the start
 {
     SetTimer(wnd, T_UPDATE, 3600000, 0); if (upState == UP_STARTING) { upState = UP_READY; up_text(L"The update was not installed. Try again."); return; }      /* the setup closes this window long before */
     if (upState == UP_NONE) { WCHAR p[PATHS]; up_place(p); DeleteFileW(p); }
-    if (upAuto && upState == UP_NONE && (!testing || up_base()) && (hour_now() - upHour >= 12 || hour_now() < upHour || newer(upWas, VERSION))) up_check(0);
+    if (upAuto && upState == UP_NONE && (!testing || up_base()) && (hour_now() - upHour >= 3 || hour_now() < upHour || newer(upWas, VERSION))) up_check(0);
 }

@@ -3,10 +3,13 @@
 typedef struct { int l, c; } Pos;                       /* line, character */
 typedef struct { Pos a, p; int want; } Cur;             /* anchor, caret, wanted x when moving up and down (-1 = none) */
 typedef struct { WCHAR *t; int n, cap; WORD st; BYTE eol, mark; int rows; } Line;   /* cap 0 = text still lives in the loaded file block */
+typedef struct { int l, c, e; WCHAR s[250]; } Prob;     /* a mistake: line, first and last character (-1: not known), what is wrong */
+typedef struct { int k; Pos a, b; } Stop;               /* a place in a snippet that Tab goes to */
 typedef struct { Pos a; WCHAR *del, *ins; int nd, ni, group; Cur *before, *after; int nb, na; } Op;
 static int newTab = 4;                                  /* indentation of new files */
 enum { UTF8, UTF8BOM, UTF16LE, UTF16BE, ANSI };
 enum { LF = 1, CRLF = 2 };
+enum { LN_FOLD = 16, LN_HIDE = 32, LN_DIFF = 64 };      /* Line.mark: closed block, hidden, different (fold.c, diff.c). The lower bits are for git.c */
 enum { G_OTHER, G_TYPE, G_ERASE };
 
 typedef struct {
@@ -16,12 +19,15 @@ typedef struct {
     Op *ops; int nOps, at, capOps, savedAt, group, groupKind; DWORD groupTime; Cur *stash; int nStash;
     unsigned ver, backedUp, goneVer, shown; int backupId, gone, view;             /* gone: its file was deleted or moved by another program */
     double sx, sy, tx, ty;                              /* scroll position and where it is gliding to */
+    int nFold, *pad, padN, padTop; Prob *prob; int nProb; unsigned chkVer; WCHAR *title;      /* closed blocks (fold.c), empty rows (diff.c), mistakes (check.c), a name for text without a file */
     unsigned *gitH, gitVer, gitAsked; int gitN;                 /* the committed lines, see git.c */
     int wide, ww, wkey, topN, *top, capTop; unsigned wver;      /* widest line seen; word wrap, see wrap.c */
     FILETIME stamp;
 } Doc;
 
 static Doc **docs; static int nDocs, capDocs; static Doc *D, *E, *brkD;                        /* E: the file in the other half of a split view */
+static Doc *dfOld, *dfNew;                              /* the two halves of a comparison, see diff.c */
+static Stop stops[40]; static int nStops, stopAt; static Doc *stopDoc;
 static int nextBackup = 1;
 
 static void *grow(void *p, int need, int *cap, int size)
@@ -81,7 +87,7 @@ static Pos raw_insert(Doc *d, Pos a, const WCHAR *s, int n)
         for (i = 0; i <= n; i++) if (i == n || s[i] == '\n') {
             room(l, l->n + i - start + (i == n ? tail : 0));
             memcpy(l->t + l->n, s + start, (i - start) * 2); l->n += i - start;
-            if (i == n) { a = pos((int)(l - d->L), l->n); memcpy(l->t + l->n, rest, tail * 2); l->n += tail; l->eol = eol; }
+            if (i == n) { a = pos((int)(l - d->L), l->n); memcpy(l->t + l->n, rest, tail * 2); l->n += tail; l->eol = eol; if (tail && d->L[a.l - k].mark & LN_FOLD) { d->L[a.l - k].mark &= ~LN_FOLD; l->mark |= LN_FOLD; } }
             else l->eol = d->eol;
             start = i + 1; l++;
         }
@@ -94,7 +100,7 @@ static void raw_delete(Doc *d, Pos a, Pos b)
     Line *x = d->L + a.l, *y = d->L + b.l; int i; x->rows = 0;
     if (a.l == b.l) { if (a.c == b.c) return; room(x, x->n); memmove(x->t + a.c, x->t + b.c, (x->n - b.c) * 2); x->n -= b.c - a.c; return; }
     x->n = a.c; room(x, a.c + y->n - b.c);
-    memcpy(x->t + a.c, y->t + b.c, (y->n - b.c) * 2); x->n += y->n - b.c; x->eol = y->eol;
+    memcpy(x->t + a.c, y->t + b.c, (y->n - b.c) * 2); x->n += y->n - b.c; x->eol = y->eol; x->mark |= y->mark & LN_FOLD;
     for (i = a.l + 1; i <= b.l; i++) if (d->L[i].cap) free(d->L[i].t);
     memmove(d->L + a.l + 1, d->L + b.l + 1, (d->nL - b.l - 1) * sizeof *d->L); d->nL -= b.l - a.l;
 }
@@ -155,7 +161,7 @@ static void set_cur(Doc *d, Cur *c, int n) { int i; if (!c) return; d->cur = gro
 
 static int undo(Doc *d)
 {
-    int g; if (!d->at) return 0;
+    int g; if (!d->at) return 0; nStops = 0;
     g = d->ops[d->at - 1].group; d->groupKind = G_OTHER;
     while (d->at && d->ops[d->at - 1].group == g) {
         Op *o = d->ops + --d->at;
@@ -167,7 +173,7 @@ static int undo(Doc *d)
 
 static int redo(Doc *d)
 {
-    int g; if (d->at == d->nOps) return 0;
+    int g; if (d->at == d->nOps) return 0; nStops = 0;
     g = d->ops[d->at].group; d->groupKind = G_OTHER;
     while (d->at < d->nOps && d->ops[d->at].group == g) {
         Op *o = d->ops + d->at++;
@@ -199,10 +205,15 @@ static void add_cur(Doc *d, Pos a, Pos p) { d->cur = grow(d->cur, d->nCur + 1, &
 
 /* replaces a..b and keeps every cursor in place; cursor i (if any) goes to the end of the new text */
 static void say(const WCHAR *f, ...);
+static void move_stops(Pos a, Pos b, Pos e)             /* the place you type in grows, the others move along */
+{
+    int i, at = -1; for (i = 0; i < nStops && at < 0; i++) if (stops[i].k == stopAt && cmp(stops[i].a, a) <= 0 && cmp(stops[i].b, b) >= 0) at = i;
+    for (i = 0; i < nStops; i++) { Stop *s = stops + i; if (i == at) s->b = cmp(s->b, b) ? moved(s->b, a, b, e) : e; else if (i > at && at >= 0 && !cmp(s->a, b)) { s->b = cmp(s->b, b) ? moved(s->b, a, b, e) : e; s->a = e; } else { s->a = moved(s->a, a, b, e); s->b = moved(s->b, a, b, e); } }
+}
 static Pos change(Doc *d, int i, Pos a, Pos b, const WCHAR *s, int n)
 {
-    int j; Pos e = after(a, s, n); if (d->view) { say(L"This shows what is in the database. It can only be read here."); return a; }
-    edit(d, a, b, s, n);
+    int j; Pos e = after(a, s, n); if (d->view) { say(d->title ? L"This is the text of the last commit. It can only be read here." : L"This shows what is in the database. It can only be read here."); return a; }
+    edit(d, a, b, s, n); if (nStops && d == stopDoc) move_stops(a, b, e);
     for (j = 0; j < d->nCur; j++) if (j != i) { d->cur[j].a = moved(d->cur[j].a, a, b, e); d->cur[j].p = moved(d->cur[j].p, a, b, e); }
     if (i >= 0) { d->cur[i].a = d->cur[i].p = e; d->cur[i].want = -1; }
     return e;
@@ -273,7 +284,7 @@ static void free_doc(Doc *d)
     for (i = 0; i < d->nL; i++) if (d->L[i].cap) free(d->L[i].t);
     for (i = 0; i < d->nOps; i++) free_op(d->ops + i);
     if (brkD == d) brkD = 0;
-    free(d->gitH); free(d->top); free(d->ops); free(d->stash); free(d->cur); free(d->L); free(d->base); free(d->path); free(d);
+    free(d->gitH); free(d->pad); free(d->prob); free(d->title); if (stopDoc == d) { nStops = 0; stopDoc = 0; } free(d->top); free(d->ops); free(d->stash); free(d->cur); free(d->L); free(d->base); free(d->path); free(d);
 }
 
 static void guess_indent(Doc *d)

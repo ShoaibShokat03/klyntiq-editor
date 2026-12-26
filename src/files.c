@@ -211,7 +211,7 @@ static void search_project(const WCHAR *q, int n, int exact, int whole)
     if (!n) return;
     j = calloc(1, sizeof *j); j->gen = searchGen; memcpy(j->q, q, n * 2); j->n = n; j->exact = exact; j->whole = whole; lstrcpyW(j->root, root);
     for (i = 0; i < nDocs; i++) if (docs[i]->path || !*root) {          /* open files: what is on the screen counts, not what is on the disk */
-        Doc *d = docs[i]; Group *g; WCHAR name[40]; if (!d->path) _snwprintf(name, 40, L"Untitled-%d", d->untitled);
+        Doc *d = docs[i]; Group *g; WCHAR name[40]; if (d->title) continue; if (!d->path) _snwprintf(name, 40, L"Untitled-%d", d->untitled);
         g = new_group(d->path ? d->path : name, searchGen);
         for (k = 0; k < d->nL && g->n < 5000; k++) for (at = 0; (at = find_in(d->L + k, at, q, n, exact, whole)) >= 0; at += n) add_hit(g, d->L + k, k, at, n);
         if (d->path) { j->skip = grow(j->skip, j->nSkip + 1, &cap, sizeof *j->skip); j->skip[j->nSkip++] = dup(d->path); }

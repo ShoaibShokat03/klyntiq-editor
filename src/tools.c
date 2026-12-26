@@ -1,14 +1,17 @@
 /* Git, Docker and Redis: menus with the commands that are used every day. They run in the terminal, so everything they say can be read there.
    In a command, $ is the program itself and # is docker. Included by main.c. */
 
-enum { TL_GIT, TL_DOCKER, TL_REDIS, TL_PLAIN = 0, TL_COMMIT, TL_BRANCH, TL_INIT, TL_BUILD, TL_HASH, TL_SERVER };
+enum { TL_GIT, TL_DOCKER, TL_REDIS, TL_APP, TL_PLAIN = 0, TL_COMMIT, TL_BRANCH, TL_INIT, TL_BUILD, TL_HASH, TL_SERVER };
 typedef struct { int group, how; const WCHAR *name, *cmd; } Tool;
 static const Tool tools[] = {
     { TL_GIT, 0, L"Git: Status", L"$ status" }, { TL_GIT, 0, L"Git: Show Changes", L"$ --no-pager diff HEAD" }, { TL_GIT, 0, L"Git: History", L"$ --no-pager log --graph --oneline --decorate -30" }, { TL_GIT, TL_COMMIT, L"Git: Commit All Changes...", 0 }, { TL_GIT, TL_BRANCH, L"Git: Switch or Create Branch...", 0 },
     { TL_GIT, 0, L"Git: Pull", L"$ pull" }, { TL_GIT, 0, L"Git: Push", L"$ -c push.autoSetupRemote=true push" }, { TL_GIT, TL_INIT, L"Git: Start Using Git Here", L"$ init" },
     { TL_DOCKER, 0, L"Docker: List Containers", L"$ ps -a" }, { TL_DOCKER, 0, L"Docker: List Images", L"$ images" }, { TL_DOCKER, 0, L"Docker: Compose Up", L"$ compose up -d && $ compose ps" }, { TL_DOCKER, 0, L"Docker: Compose Stop", L"$ compose stop" }, { TL_DOCKER, 0, L"Docker: Compose Logs", L"$ compose logs -f --tail 100" }, { TL_DOCKER, 0, L"Docker: Compose Rebuild and Up", L"$ compose up -d --build" }, { TL_DOCKER, TL_BUILD, L"Docker: Build Image From This Folder", 0 },
     { TL_REDIS, 0, L"Redis: Command Line", L"$" }, { TL_REDIS, 0, L"Redis: Server Info", L"$ info server" }, { TL_REDIS, 0, L"Redis: Count Keys", L"$ dbsize" }, { TL_REDIS, 0, L"Redis: List Keys", L"$ --scan" }, { TL_REDIS, 0, L"Redis: Watch Commands Live", L"$ monitor" },
-    { TL_REDIS, TL_SERVER, L"Redis: Start Server", 0 }, { TL_REDIS, TL_HASH, L"Redis: Start in Docker", L"# start klyntiq-redis 2>nul || # run -d --name klyntiq-redis -p 127.0.0.1:6379:6379 redis" }, { TL_REDIS, TL_HASH, L"Redis: Stop in Docker", L"# stop klyntiq-redis" } };
+    { TL_REDIS, TL_SERVER, L"Redis: Start Server", 0 }, { TL_REDIS, TL_HASH, L"Redis: Start in Docker", L"# start klyntiq-redis 2>nul || # run -d --name klyntiq-redis -p 127.0.0.1:6379:6379 redis" }, { TL_REDIS, TL_HASH, L"Redis: Stop in Docker", L"# stop klyntiq-redis" },
+    { TL_APP, 1, L"App: Run on Android", 0 }, { TL_APP, 2, L"App: Run on Windows", 0 }, { TL_APP, 3, L"App: Run on iPhone", 0 }, { TL_APP, 4, L"App: Run in the Browser", 0 }, { TL_APP, 5, L"App: Build for Android", 0 }, { TL_APP, 6, L"App: Build for Windows", 0 }, { TL_APP, 7, L"App: Build for iPhone and Mac...", 0 },
+    { TL_APP, 8, L"Android: Start Emulator", 0 }, { TL_APP, 9, L"Android: Show Connected Phones", 0 }, { TL_APP, 10, L"Android: Show Phone Log", 0 }, { TL_APP, 11, L"Apps and Phones: Tools and Sizes", 0 } };      /* these are in apps.c */
+static void app_start(int how);
 static int tool_pick(int i, const WCHAR **name) { if (i >= (int)(sizeof tools / sizeof *tools)) return 0; *name = tools[i].name; return 1; }
 enum { N_TOOLS = sizeof tools / sizeof *tools };
 
@@ -33,7 +36,7 @@ static int has_child(DWORD pid)                 /* is a command still running in
 }
 static void tool_open(int group, const WCHAR *c, const WCHAR *dir)      /* the last command there is done? Then its place is used again */
 {
-    static const WCHAR *names[] = { L"Git", L"Docker", L"Redis" }; int i; for (i = 0; i < nTerms; i++) if (!lstrcmpW(terms[i]->title, names[group]) && !has_child(terms[i]->pid)) { HANDLE h = end_term(i); if (h) CloseHandle(h); break; } open_terminal(c, dir, names[group], 0);
+    static const WCHAR *names[] = { L"Git", L"Docker", L"Redis", L"Apps" }; int i; for (i = 0; i < nTerms; i++) if (!lstrcmpW(terms[i]->title, names[group]) && !has_child(terms[i]->pid)) { HANDLE h = end_term(i); if (h) CloseHandle(h); break; } open_terminal(c, dir, names[group], 0);
 }
 static void tool_run(int group, const WCHAR *cmd, const WCHAR *dir)
 {
@@ -66,6 +69,7 @@ static void read_branches(void)
 static void tool_start(int i)
 {
     const Tool *t = tools + i; WCHAR dir[PATHS], exe[PATHS + 60], c[300], n[60]; static const WCHAR *missing[] = { L"Git was not found on this PC. Install it from git-scm.com, then start Klyntiq again.", L"Docker was not found on this PC. Install Docker Desktop, then start Klyntiq again.", L"redis-cli was not found on this PC. Install Redis or Memurai, or use Docker." }; int in, k, q = 0;
+    if (t->group == TL_APP) { app_start(t->how); return; }
     if (t->how == TL_SERVER) {                   /* only for this PC; what it saves goes to the settings folder, not into the project */
         WCHAR p[PATHS], s[2 * PATHS + 200]; if (!redis_server(p)) { say(L"No Redis server was found on this PC. Install Redis or Memurai, or use Docker."); return; } if (!join(dir, dataDir, L"redis")) return; CreateDirectoryW(dir, 0);
         _snwprintf(s, 2 * PATHS + 200, L"cmd.exe /s /k \"\"%s\" --bind 127.0.0.1 --port 6379\"", p); tool_open(TL_REDIS, s, dir); return;

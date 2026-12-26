@@ -93,7 +93,11 @@ static char *typed_text(const WCHAR *path, int *n)
 
 static void send_file(Sock s, const WCHAR *path, const char *req, int head)
 {
-    int mine = strstr(req, "klyntiqpreview") != 0, tn; char *tb = mine ? typed_text(path, &tn) : 0;
+    int mine = strstr(req, "klyntiqpreview") != 0, tn; char *tb = mine ? typed_text(path, &tn) : 0; const char *ask = is_md(path) ? strstr(req, "\r\naccept: ") : 0;
+    if (ask && (ask = strstr(ask, "text/html")) && !memchr(strstr(req, "\r\naccept: ") + 2, '\r', ask - strstr(req, "\r\naccept: ") - 2)) {      /* a page is asked for, not the file itself */
+        char *page = 0, more[300]; if (tb) page = md_page(path, (BYTE *)tb, tn, 0, &tn, more); else { BYTE *raw = read_file(path, &tn, 0); if (raw) page = md_page(path, raw, tn, !mine, &tn, more); free(raw); }
+        if (page) { answer(s, "200 OK", "text/html; charset=utf-8", page, tn, head, more); free(page); free(tb); return; }
+    }
     const char *type = mime(path), *r; char h[600], live[600], *b; LARGE_INTEGER z, at; __int64 from = 0, to; DWORD k; int n, part = 0;
     HANDLE f; if (tb) { if (!strcmp(type, "text/html") && MultiByteToWideChar(CP_UTF8, 8, tb, tn, 0, 0)) type = "text/html; charset=utf-8"; answer(s, "200 OK", type, tb, tn, head, ""); free(tb); return; }
     f = CreateFileW(path, GENERIC_READ, 7, 0, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, 0); SetLastError(0);
@@ -214,13 +218,18 @@ static void site_of(const WCHAR *file, WCHAR *top)
     static const WCHAR *start[] = { L"index.html", L"index.htm", L"index.php" }; WCHAR d[PATHS], q[PATHS]; int i; folder_of(file, top); lstrcpyW(d, top);
     while (*root && under(d, root)) { for (i = 0; i < 3; i++) if (join(q, d, start[i]) && is_file(q)) { lstrcpyW(top, d); break; } if (!lstrcmpiW(d, root)) break; lstrcpyW(q, d); folder_of(q, d); if (!lstrcmpiW(q, d)) break; }
 }
+static void md_top(const WCHAR *file, WCHAR *top)    /* for a Markdown file: the project it is in, so pictures and links above its folder work too */
+{
+    static const WCHAR *start[] = { L".git", L"README.md", L"index.html", L"package.json" }; WCHAR d[PATHS], q[PATHS]; int i; folder_of(file, top); lstrcpyW(d, top);
+    while (*root && under(d, root)) { for (i = 0; i < 4; i++) if (join(q, d, start[i]) && GetFileAttributesW(q) != INVALID_FILE_ATTRIBUTES) { lstrcpyW(top, d); break; } if (!i || *leaf(d) == '.' || !lstrcmpiW(d, root)) break; lstrcpyW(q, d); folder_of(q, d); if (!lstrcmpiW(q, d)) break; }
+}
 static WCHAR lastServed[PATHS];
 static void open_served(const WCHAR *path)      /* a file, or a folder which then is the top of the site */
 {
     WCHAR top[PATHS], p[PATHS], php[PATHS], q[3 * PATHS], c[4 * PATHS], *f; int dir = is_dir(path), port, isPhp, started = 0; const WCHAR *e = wcsrchr(leaf(path), '.');
     lstrcpynW(p, path, PATHS); if (!dir && !is_file(p)) { say(L"Save the file first."); return; } lstrcpyW(lastServed, p);
     isPhp = dir ? join(q, p, L"index.php") && is_file(q) && !(join(q, p, L"index.html") && is_file(q)) : e && !lstrcmpiW(e, L".php");
-    if (dir) lstrcpyW(top, p); else site_of(p, top);
+    if (dir) lstrcpyW(top, p); else if (is_md(p)) md_top(p, top); else site_of(p, top);
     if (isPhp) {                                /* PHP needs its own server, shown in the terminal */
         if (!SearchPathW(0, L"php.exe", 0, PATHS, php, &f)) { lstrcpyW(php, L"C:\\xampp\\php\\php.exe"); if (!is_file(php)) { say(L"PHP was not found. Install PHP to serve .php files."); return; } }
         if (phpTerm && term_by(phpTerm) && !lstrcmpiW(phpRoot, top)) { show_url(phpPort, phpRoot, p, 0); return; }
@@ -228,7 +237,7 @@ static void open_served(const WCHAR *path)      /* a file, or a folder which the
         lstrcpyW(phpRoot, top); phpPort = port; _snwprintf(c, 4 * PATHS, L"cmd.exe /s /k \"\"%s\" -S 127.0.0.1:%d -t \"%s\"\"", php, port, top); c[4 * PATHS - 1] = 0;
         phpTerm = open_terminal(c, top, L"PHP server", 0); if (phpTerm) { focusAt = D ? AT_TEXT : AT_NONE; show_url(port, top, p, 900); srvSince = GetTickCount(); } return;
     }
-    if (phpTerm && term_by(phpTerm) && !lstrcmpiW(phpRoot, top)) { show_url(phpPort, phpRoot, p, 0); return; }      /* the PHP server can send this file too */
+    if (phpTerm && term_by(phpTerm) && !lstrcmpiW(phpRoot, top) && !is_md(p)) { show_url(phpPort, phpRoot, p, 0); return; }      /* the PHP server can send this file too */
     close_php();
     if (!listener || lstrcmpiW(srvRoot, top)) {
         srvRoot = dup(top);                     /* the old text may still be read by a page being sent, so it is not freed */

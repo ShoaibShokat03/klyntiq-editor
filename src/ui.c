@@ -5,7 +5,7 @@ enum { F_UI, F_BOLD, F_SMALL, F_BADGE, F_ICON, F_TINY, F_CODE, F_BIG, F_MARK, F_
 enum { AT_NONE, AT_TEXT, AT_TREE, AT_TERM, AT_FIELD };
 enum { FD_FIND, FD_REPL, FD_SIDE, FD_SIDEREPL, FD_QUICK, FD_TREE, FD_NEWNAME, FD_NEWHOME, N_FIELDS };
 enum { Z_NONE, Z_MENU, Z_MIN, Z_MAX, Z_CLOSE, Z_DEAD, Z_CMD, Z_ROW, Z_ROOT, Z_SPLIT, Z_TAB, Z_TABX, Z_TABS, Z_TEXT, Z_GUTTER, Z_VBAR, Z_HBAR, Z_MAP, Z_FIELD, Z_QUICK, Z_STAT, Z_TERM, Z_TERMTAB,
-       Z_TERMX, Z_PSPLIT, Z_GROUP, Z_HIT, Z_SIDELIST, Z_SUGGEST, Z_RECENT, Z_OPT, Z_FEXPAND, Z_FCLOSE, Z_FPREV, Z_FNEXT, Z_FREPL, Z_FALL, Z_SREPL, Z_SBAR, Z_TBAR, Z_SET, Z_PV, Z_PVSPLIT, Z_NEW, Z_FEED, Z_OTHER, Z_HALF, Z_HALFX };
+       Z_TERMX, Z_PSPLIT, Z_GROUP, Z_HIT, Z_SIDELIST, Z_SUGGEST, Z_RECENT, Z_OPT, Z_FEXPAND, Z_FCLOSE, Z_FPREV, Z_FNEXT, Z_FREPL, Z_FALL, Z_SREPL, Z_SBAR, Z_TBAR, Z_SET, Z_PV, Z_PVSPLIT, Z_NEW, Z_FEED, Z_OTHER, Z_HALF, Z_HALFX, Z_FOLD, Z_MARK, Z_PUTBACK };
 enum { V_FILES, V_SEARCH };
 
 #define C_TITLE  RGB(60,60,60)
@@ -29,7 +29,7 @@ typedef struct { RECT r; int id, arg; const WCHAR *tip; } Zone;
 typedef struct { WCHAR t[1024]; int n, a, p, off, x, w; const WCHAR *hint; } Field;
 typedef struct { const WCHAR *label; WCHAR detail[300]; int kind, arg, score; } Pick;
 
-enum { MARK_NEW = 1, MARK_CHANGED = 2, MARK_GONE = 4, MARK_GONE_END = 8 };      /* Line.mark, see git.c */
+enum { MARK_NEW = 1, MARK_CHANGED = 2, MARK_GONE = 4, MARK_GONE_END = 8, MARK_ALL = 15 };      /* Line.mark, see git.c */
 static HDC back; static HBITMAP backBmp, backOld; static DWORD *px; static int W, H, dpi = 96, stale = 1, active = 1;
 static HFONT font[N_FONTS]; static int cw, lh, codeSize = 14; static BYTE *wid;
 static Zone zones[1500]; static int nZones; static Zone hot; static int tipOn; static POINT mouse;
@@ -37,7 +37,7 @@ static RECT cars[300]; static int nCars, caretOn = 1;
 static int focusAt = AT_TEXT, focusField = -1; static Field fields[N_FIELDS];
 static int sideOn = 1, sideW = 260, view = V_FILES, panelOn, panelH = 220, mapOn = 1, tabX, sideTop, treeAt = -1, treeEdit, treeEditRow;
 static int newDepth, newIsDir, rowMoving, dropRow = -2, fileBusy; static WCHAR nameErr[200];
-static int autoSave, sugAuto = 1, askDelete = 1, liveOn = 1, portWanted = 5500, srvPort, setOn, setAt, setKeys, setSection, setTop, welTop, pvOn, pvDev, pvW, newOn, portOpen, fbOn;
+static int chkOn = 1, fmtOn, autoSave, sugAuto = 1, askDelete = 1, liveOn = 1, portWanted = 5500, srvPort, setOn, setAt, setKeys, setSection, setTop, welTop, pvOn, pvDev, pvW, newOn, portOpen, fbOn;
 enum { UP_NONE, UP_CHECKING, UP_READY, UP_LOADING, UP_STARTING };
 static int upState, upShare, upHour, upAuto = 1; static WCHAR upWhat[200] = L"You have Klyntiq " VERSION L".", upButton[20] = L"Check", upWas[20], newHome[PATHS];      /* updates; upWas: the newest version GitHub had */
 static RECT portR, pvArea; static int pvHidden; static int server_on(void), srvLive(void), srv_php(void), server_port(void); static const WCHAR *srv_top(void);
@@ -155,6 +155,7 @@ static int col_at(Doc *d, int line, int want)
     return l->n;
 }
 
+#include "fold.c"
 #include "wrap.c"
 #include "icons.c"
 
@@ -189,7 +190,7 @@ static void push_button(int x, int y, int w, int h, int icon, const WCHAR *s, in
 }
 
 /* ---------- title bar, activity bar, status bar ---------- */
-static const WCHAR *doc_name(Doc *d) { static WCHAR s[4][40]; static int k; if (d->path) return leaf(d->path); k = (k + 1) & 3; _snwprintf(s[k], 40, L"Untitled-%d", d->untitled); return s[k]; }
+static const WCHAR *doc_name(Doc *d) { static WCHAR s[4][40]; static int k; if (d->path) return leaf(d->path); if (d->title) return d->title; k = (k + 1) & 3; _snwprintf(s[k], 40, L"Untitled-%d", d->untitled); return s[k]; }
 
 static void draw_title(void)
 {
@@ -261,6 +262,8 @@ static void draw_status(int y, int h)
         if (D->nCur > 1) _snwprintf(s, 80, L"%d cursors", D->nCur); else if (sel) _snwprintf(s, 80, L"Ln %d, Col %d (%d selected)", D->cur[0].p.l + 1, D->cur[0].p.c + 1, sel); else _snwprintf(s, 80, L"Ln %d, Col %d", D->cur[0].p.l + 1, D->cur[0].p.c + 1);
         x = stat(x, y, h, s, 4, L"Go to a line (Ctrl+G)");
         if (autoSave) x = stat(x, y, h, L"Auto Save", 5, L"Auto Save is on. Click to turn it off");
+        if (D->nProb) { _snwprintf(s, 80, D->nProb == 1 ? L"1 problem" : D->nProb >= 50 ? L"50+ problems" : L"%d problems", D->nProb); x = stat(x, y, h, s, 8, L"Show what is wrong (F8 goes to the next one)"); }
+        if (dfOld && (D == dfOld || D == dfNew)) x = stat(x, y, h, L"Close comparison", 9, L"Back to one file (Esc)");
     }
     if (server_on()) { if (srvLive()) _snwprintf(s, 80, L"Serving %.30s :%d", leaf(srv_top()), srvPort); else _snwprintf(s, 80, L"PHP server :%d", srv_php()); x = stat(x, y, h, s, 6, L"The HTTP server is running. Click to stop it"); }
     if (*branch) { i = width(F_SMALL, branch, -1); if (i > S(160)) i = S(160); if (zone(0, y, i + S(40), h, Z_STAT, 7)) blend(0, y, i + S(40), h, C_WHITE, 40); tip(L"The Git branch. Click for Git commands"); glyph(F_TINY, C_WHITE, S(8), y, S(16), h, G_BRANCH); text(F_SMALL, C_WHITE, S(28), y, i + 2, h, branch, -1, DT_END_ELLIPSIS); left = i + S(46); }
@@ -445,7 +448,7 @@ static int guide(Doc *d, int l) { int a = lead(d, l), i, b = -1; if (a >= 0) ret
 
 static void draw_map(int x, int y, int w, int h)
 {
-    int per = S(2), vis = h / per, first = 0, i, k, top = line_at(D, (int)(D->sy / lh)), rowsOn = D->ww ? line_at(D, (int)(D->sy / lh) + (ed.bottom - ed.top) / lh - 1) - top + 1 : (ed.bottom - ed.top) / lh, sy, x1 = x + w;
+    int per = S(2), vis = h / per, first = 0, i, k, top = line_at(D, (int)(D->sy / lh)), rowsOn = laid(D) ? line_at(D, (int)(D->sy / lh) + (ed.bottom - ed.top) / lh - 1) - top + 1 : (ed.bottom - ed.top) / lh, sy, x1 = x + w;
     if (D->nL > vis) { int reach = D->nL - 1; first = MulDiv(D->nL - vis, top, reach > 0 ? reach : 1); if (first > D->nL - vis) first = D->nL - vis; }
     states(D, first + vis); GdiFlush();
     for (i = first; i < D->nL && i < first + vis; i++) {
@@ -465,6 +468,7 @@ static void flip(void)                          /* the two halves change places:
 {
     Doc *d = D; RECT e = ed; int i; D = E; E = d; ed = ed2; ed2 = e; i = paneW; paneW = paneW2; paneW2 = i; i = gutterW; gutterW = gutterW2; gutterW2 = i; i = mapW; mapW = mapW2; mapW2 = i; dRight = !dRight;
 }
+static int diff_part(Doc *d, int l, int *a, int *b), diff_first(int l);
 static void draw_text(int x, int y, int w, int h)
 {
     static int dx[1024]; static const COLORREF pairs[3] = { RGB(255,215,0), RGB(218,112,214), RGB(23,159,255) };
@@ -475,12 +479,13 @@ static void draw_text(int x, int y, int w, int h)
     zone(x, y, gutterW, h, Z_GUTTER, 0); zone(tx, y, right - tx, h, Z_TEXT, 0);
     paneW = w; wrap_fit(D); q0 = (int)(D->sy / lh); q1 = (int)((D->sy + h) / lh); first = line_at(D, q0); last = line_at(D, q1);
     states(D, last); if (!inOther) { find_brackets(); refind(); } fi = first_found(first); ox = tx - (int)D->sx; web = langs[D->lang].mode == M_HTML || langs[D->lang].mode == M_XML || langs[D->lang].mode >= M_MARK;
-    if (D->nCur == 1) {                         /* mark the other places of the same word */
+    if (D->nCur == 1 && D != dfOld && D != dfNew) {      /* mark the other places of the same word */
         if (has_sel(c0) && c0->a.l == c0->p.l) { w0 = D->L[c0->p.l].t + lo(c0).c; wn = hi(c0).c - lo(c0).c; wholeWord = 0; for (i = 0; i < wn && w0[i] == ' '; i++) ; if (i == wn || wn > 200) wn = 0; }
         else if (!has_sel(c0)) { word_at(D, c0->p, &wa, &wb); if (wb.c > wa.c && letter(D->L[wa.l].t[wa.c])) { w0 = D->L[wa.l].t + wa.c; wn = wb.c - wa.c; } }
     }
     clip(x, y, right - x, h);
     for (i = first; i <= last; i++) {
+        if (D->L[i].mark & LN_HIDE) { while (fi < nFound && found[fi].l <= i) fi++; continue; } {
         Line *l = D->L + i, v = *l; int nr = breaks(D, i), row0 = line_row(D, i), r, hx = nr > 1 ? hang(D, l) : 0, fi0 = fi, sw, n, here = 0, g, depth = l->st >> 12, colour, c1 = 0, c2 = l->n; Pos p0 = pos(i, 0);
         if (l->n > 500 && nr < 2) { c1 = col_at(D, i, (int)D->sx) - 200; c2 = col_at(D, i, (int)D->sx + right - tx) + 1; if (c1 < 0) c1 = 0; }      /* in a very long line only the part on the screen counts */
         for (k = 0; k < D->nCur && !here; k++) here = D->cur[k].p.l == i;
@@ -491,10 +496,14 @@ static void draw_text(int x, int y, int w, int h)
         if (row0 + r < q0) { if (colour && l->n < 3000) for (k = s0; k < e0; k++) if (tint[k] == K_TEXT) { int b = bracket_kind(l->t[k]); if (b > 0) depth = depth == 2 ? 0 : depth + 1; else if (b < 0) depth = depth ? depth - 1 : 2; } continue; }
         if (nr > 1) { c1 = s0; c2 = e0; v.n = e0; }
 #define AT_X(q) (nr > 1 ? x_part(D, l, r, (q) < s0 ? s0 : (q)) : (p0.c = (q), x_raw(D, p0)))
+        if (l->mark & LN_DIFF) box(tx, ly, right - tx, lh, D == dfOld ? RGB(58,32,34) : RGB(30,52,36));
         if (here && D->nCur == 1 && !has_sel(c0)) { if (!r) box(x + gutterW - S(4), ly, right - x, 1, RGB(48,48,48)); if (end) box(x + gutterW - S(4), ly + lh - 1, right - x, 1, RGB(48,48,48)); }
-        if (l->mark & 3) box(x + gutterW - S(12), ly, S(3), lh, l->mark & MARK_NEW ? RGB(72,126,2) : RGB(27,129,168)); if (l->mark & MARK_GONE && !r) shape("F M 0 0 L 12 12 L 0 24 L 0 0", RGB(241,76,76), x + gutterW - S(12), ly - S(5), S(10)); if (l->mark & MARK_GONE_END && end) shape("F M 0 0 L 12 12 L 0 24 L 0 0", RGB(241,76,76), x + gutterW - S(12), ly + lh - S(6), S(10));
-        if (!r) _snwprintf(num, 16, L"%d", i + 1); SelectObject(back, font[F_CODE]); SetTextColor(back, here ? RGB(198,198,198) : RGB(133,133,133)); n = lstrlenW(num); if (!r) ExtTextOutW(back, x + S(26) + (digits - n) * cw, ty, 0, 0, num, n, dx);
-        clip(tx - S(1), y, right - tx + S(1), h);
+        if (l->mark & 3) box(x + gutterW - S(23), ly, S(3), lh, l->mark & MARK_NEW ? RGB(72,126,2) : RGB(27,129,168)); if (l->mark & MARK_GONE && !r) shape("F M 0 0 L 12 12 L 0 24 L 0 0", RGB(241,76,76), x + gutterW - S(23), ly - S(5), S(10)); if (l->mark & MARK_GONE_END && end) shape("F M 0 0 L 12 12 L 0 24 L 0 0", RGB(241,76,76), x + gutterW - S(23), ly + lh - S(6), S(10));
+        if (!r && l->mark & MARK_ALL && D != dfNew) { zone(x + gutterW - S(25), ly, S(8), lh, Z_MARK, i); tip(L"Changed since the last commit. Click to compare"); }
+        if (!r && D == dfNew) { if ((k = diff_first(i)) >= 0) { int on1 = zone(x + gutterW - S(18), ly, S(16), lh, Z_PUTBACK, k); tip(L"Put the old lines back"); glyph(F_TINY, on1 ? C_WHITE : RGB(190,190,190), x + gutterW - S(18), ly, S(16), lh, G_UNDO); } }
+        else if (!r && (l->mark & LN_FOLD || can_fold(D, i))) { int shut = l->mark & LN_FOLD, on1 = zone(x + gutterW - S(17), ly, S(15), lh, Z_FOLD, i); tip(shut ? L"Open this block (Ctrl+Shift+])" : L"Close this block (Ctrl+Shift+[)"); if (shut || (mouse.x >= x && mouse.x < tx && mouse.y >= y && mouse.y < y + h)) glyph(F_TINY, on1 ? C_WHITE : RGB(150,150,150), x + gutterW - S(17), ly, S(15), lh, shut ? 0xE76C : 0xE70D); }
+        if (!r) _snwprintf(num, 16, L"%d", i + 1); SelectObject(back, font[F_CODE]); SetTextColor(back, here ? RGB(198,198,198) : RGB(133,133,133)); n = lstrlenW(num); if (!r) ExtTextOutW(back, x + S(20) + (digits - n) * cw, ty, 0, 0, num, n, dx);
+        clip(tx - S(1), y, right - tx + S(1), h); if (l->mark & LN_DIFF) { int a, b; if (diff_part(D, i, &a, &b)) { int x1 = AT_X(a), x2 = AT_X(b); box(ox + x1, ly, x2 - x1, lh, D == dfOld ? RGB(110,44,48) : RGB(40,94,54)); } }
         if (wn) for (k = nr > 1 && c1 >= wn ? c1 - wn + 1 : c1; (k = find_in(l, k, w0, wn, 1, wholeWord)) >= 0 && k <= c2; k += wn) { int a; if (!wholeWord && i == c0->p.l && k == lo(c0).c) continue; a = AT_X(k); box(ox + a, ly, AT_X(k + wn) - a, lh, wholeWord ? RGB(62,62,62) : RGB(52,58,64)); }
         for (fi = fi0; fi < nFound && found[fi].l == i; fi++) { int a, b, c = found[fi].c, m = lstrlenW(foundQ); if (nr > 1 ? c + m <= c1 || c >= c2 : c < c1 || c > c2) continue; a = AT_X(c); b = AT_X(c + m); box(ox + a, ly, b - a, lh, RGB(98,51,21)); }
         for (k = 0; k < D->nCur; k++) if (has_sel(D->cur + k)) {
@@ -523,9 +532,16 @@ static void draw_text(int x, int y, int w, int h)
         }
         if (!D->ww) { p0.c = l->n; k = l->n < 3000 ? (at == l->n ? xx : x_raw(D, p0)) : l->n * cw; if (k > D->wide) D->wide = k; }
         if (on) for (k = 0; k < D->nCur; k++) if (D->cur[k].p.l == i && D->cur[k].p.c >= s0 && (D->cur[k].p.c < e0 || end)) { int cx = ox + x_of(D, D->cur[k].p); if (cx >= tx - 1 && cx < right) caret(cx, ly, S(2), lh); }
-        clip(x, y, right - x, h);
+        for (k = 0; k < D->nProb; k++) if (D->prob[k].l == i || (end && i == D->nL - 1 && D->prob[k].l > i)) {      /* a red line under a mistake, with what is wrong as its tip */
+            Prob *p = D->prob + k; int a = p->l > i ? l->n : p->c, b, x1, x2, j; if (a < 0) for (a = 0; a < l->n && (l->t[a] == ' ' || l->t[a] == '\t'); a++) ; if (a > l->n) a = l->n; b = p->e > a ? p->e : p->c < 0 ? l->n : a; if (b == a) while (b < l->n && is_word(l->t[b])) b++; if (b == a && b < l->n) b++; if (b > l->n) b = l->n;
+            if (nr > 1 && (a >= e0 && !end)) continue; if (nr > 1 && b <= s0 && a < s0) continue; if (nr > 1 && b > e0) b = e0; x1 = ox + AT_X(a); x2 = b > a ? ox + AT_X(b) : x1 + cw; if (x1 < tx) x1 = tx; if (x2 > right) x2 = right; if (x2 <= x1) continue;
+            for (j = 0; x1 + j * S(2) < x2; j++) box(x1 + j * S(2), ly + lh - S(3) + (j & 1 ? S(1) : 0), S(2), S(1), RGB(241,76,76)); zone(x1, ly, x2 - x1, lh, Z_TEXT, 1); tip(p->s);
         }
+        if (end && l->mark & LN_FOLD && ox + xx + cw / 2 < right) { int fx = ox + xx + cw / 2, on1; if (fx >= tx) { on1 = zone(fx, ly + S(3), S(22), lh - S(6), Z_FOLD, i); tip(L"Open this block (Ctrl+Shift+])"); box(fx, ly + S(3), S(22), lh - S(6), on1 ? RGB(80,80,85) : RGB(55,55,60)); text(F_SMALL, C_TEXT, fx, ly + S(1), S(22), lh - S(6), L"\x2026", -1, DT_CENTER | DT_NOCLIP); } }
+        clip(x, y, right - x, h);
+        } }
     }
+    if (D->pad && D->padN == D->nL) { if (D->padTop) box(tx, y - (int)D->sy, right - tx, D->padTop * lh, RGB(40,40,42)); for (i = first; i <= last; i++) if (D->pad[i]) box(tx, y + (int)((D->top[i + 1] - D->pad[i]) * (double)lh - D->sy), right - tx, D->pad[i] * lh, RGB(40,40,42)); }      /* the other side has more lines here */
     unclip();
     if (D->sx > 0) for (i = 0; i < S(6); i++) blend(tx + i - S(2), y, 1, h, 0, 60 - i * 60 / S(6));
     if (mapW) draw_map(right, y, mapW, h);
@@ -533,6 +549,7 @@ static void draw_text(int x, int y, int w, int h)
         int bx = x + w - bar, all = rows_all(D), total = (all - 1) * lh + h, bh = MulDiv(h, h, total), by; if (bh < S(20)) bh = S(20); by = y + (int)((h - bh) * (D->sy / (total - h > 0 ? total - h : 1)));
         box(bx, y, 1, h, RGB(50,50,50)); zone(bx, y, bar, h, Z_VBAR, bh);
         for (i = 0; i < nFound && i < 3000; i++) box(bx + bar / 3, y + (int)((double)line_row(D, found[i].l) * h / all), bar / 3, S(3), RGB(209,134,22));
+        for (i = 0; i < D->nProb; i++) box(bx + bar * 2 / 3, y + (int)((double)line_row(D, D->prob[i].l < D->nL ? D->prob[i].l : D->nL - 1) * h / all), bar / 3, S(3), RGB(241,76,76));
         box(bx + 1, y + (int)((double)row_of(D, c0->p) * h / all), bar - 1, S(2), RGB(160,160,160));
         if (all > 1) blend(bx + 1, by, bar - 1, bh, RGB(121,121,121), hot.id == Z_VBAR ? 170 : 100);
     }
@@ -690,10 +707,11 @@ static void draw_half(int x, int y, int w, int h, int other)            /* path,
 }
 
 static void draw_preview(int x, int y, int w, int h), draw_new(void), draw_feedback(void);
+static void diff_check(void);
 static void render(void)
 {
     int th = S(30), sh = S(22), x = S(48), y = th, h = H - th - sh, w, ph = 0, k, pw = 0, all;
-    nZones = 0; nCars = 0; SetRectEmpty(&portR); draw_title();
+    diff_check(); if (D) fold_show(D); if (E) fold_show(E); nZones = 0; nCars = 0; SetRectEmpty(&portR); draw_title();
     if (fbOn) { draw_feedback(); draw_tip(); GdiFlush(); stale = 0; return; }
     if (setOn) { draw_settings(); draw_tip(); GdiFlush(); stale = 0; return; }
     if (newOn) { draw_new(); draw_tip(); GdiFlush(); stale = 0; return; }

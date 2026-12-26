@@ -302,14 +302,18 @@ static int lex(int lang, int st, const WCHAR *t, int n, BYTE *o)
         return st;
     case M_MARK:
         paint(o, 0, n, K_TEXT); while (i < n && t[i] == ' ') i++;
-        if (at_text(t, n, i, L"```")) { paint(o, 0, n, K_STR); return !st; }
+        if (st != 2 && at_text(t, n, i, L"```")) { paint(o, 0, n, K_STR); return !st; } if (st != 1 && at_text(t, n, i, L"~~~")) { paint(o, 0, n, K_STR); return st ? 0 : 2; }
         if (st) { paint(o, 0, n, K_STR); return st; }
         if (i < n && t[i] == '#') { paint(o, 0, n, K_HEAD); return 0; }
         if (i < n && t[i] == '>') { paint(o, 0, n, K_REM); return 0; }
         if (i + 1 < n && (t[i] == '-' || t[i] == '*' || t[i] == '+') && t[i + 1] == ' ') { o[i] = K_WORD; i++; }
+        else { for (s = i; s < n && s < i + 9 && digit(t[s]); s++) ; if (s > i && s + 1 < n && (t[s] == '.' || t[s] == ')') && t[s + 1] == ' ') { paint(o, i, s + 1, K_WORD); i = s + 1; } }
+        if (i + 3 < n && t[i] == ' ' && t[i + 1] == '[' && t[i + 3] == ']' && wcschr(L" xX", t[i + 2])) { paint(o, i + 1, i + 4, K_FLOW); i += 4; }
         for (; i < n; i++) {
             if (t[i] == '`') { s = i++; while (i < n && t[i] != '`') i++; paint(o, s, i < n ? i + 1 : n, K_STR); }
             else if (at_text(t, n, i, L"**")) { s = i; i += 2; while (i < n && !at_text(t, n, i, L"**")) i++; i++; paint(o, s, i < n ? i + 1 : n, K_WORD); }
+            else if ((t[i] == '*' || t[i] == '_') && i + 1 < n && t[i + 1] != ' ' && t[i + 1] != t[i] && !(i && is_word(t[i - 1]))) { WCHAR q = t[i]; for (s = i + 1; s < n && !(t[s] == q && t[s - 1] != ' ' && !(s + 1 < n && is_word(t[s + 1]))); s++) ; if (s < n) { paint(o, i, s + 1, K_FLOW); i = s; } }
+            else if (t[i] == '[') { for (s = i; s < n && t[s] != ']'; s++) ; if (s + 1 < n && (t[s + 1] == '(' || t[s + 1] == '[' || t[s + 1] == ':')) { paint(o, i, s + 1, K_TYPE); i = s + 1; while (i < n && t[i] != ')' && t[i] != ']') o[i++] = K_ATTR; if (i < n) o[i] = K_ATTR; } }
             else if (at_text(t, n, i, L"http")) { s = i; while (i < n && t[i] != ' ' && t[i] != ')' && t[i] != '>') i++; paint(o, s, i, K_ATTR); i--; }
         }
         return 0;

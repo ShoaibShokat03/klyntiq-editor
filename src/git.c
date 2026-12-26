@@ -2,7 +2,9 @@
    The branch comes from the files in .git. Only the last committed text of an open file is asked from git.exe, in the background; the comparing is done here. */
 
 enum { WM_GIT = WM_APP + 25 };
-typedef struct { WCHAR path[PATHS]; unsigned *h; int n, ok; } GitBase;
+typedef struct { WCHAR path[PATHS]; unsigned *h; int n, ok, want, len; WCHAR *text; } GitBase;      /* want: the text itself is needed too, see diff.c */
+typedef struct { int o, no, n, nn; } Hunk;      /* no old lines at o became nn new lines at n */
+static void diff_got(GitBase *g), diff_ask(Doc *d);
 static WCHAR gitExe[PATHS]; static int gitLooked; static unsigned gitSig;
 
 static int on_path(const WCHAR *name, WCHAR *out)            /* only from the PATH, never from the project folder */
@@ -51,9 +53,9 @@ static DWORD WINAPI git_thread(void *arg)
     }
     if (r) CloseHandle(r); if (w) CloseHandle(w); if (nul && nul != INVALID_HANDLE_VALUE) CloseHandle(nul); free(c);
     if (!code && b) {
-        t = decode(b, n, &enc, &len); cap = 0; for (i = a = 0; i <= len; i++) if (i == len || t[i] == '\n') { int e = i; if (e > a && t[e - 1] == '\r') e--; g->h = grow(g->h, g->n + 1, &cap, 4); g->h[g->n++] = line_hash(t + a, e - a); a = i + 1; } free(t); g->ok = 1;
+        t = decode(b, n, &enc, &len); cap = 0; for (i = a = 0; i <= len; i++) if (i == len || t[i] == '\n') { int e = i; if (e > a && t[e - 1] == '\r') e--; g->h = grow(g->h, g->n + 1, &cap, 4); g->h[g->n++] = line_hash(t + a, e - a); a = i + 1; } if (g->want) { g->text = t; g->len = len; } else free(t); g->ok = 1;
     }
-    free(b); if (!PostMessageW(wnd, WM_GIT, 0, (LPARAM)g)) { free(g->h); free(g); } return 0;
+    free(b); if (!PostMessageW(wnd, WM_GIT, 0, (LPARAM)g)) { free(g->text); free(g->h); free(g); } return 0;
 }
 static void git_ask(Doc *d)
 {
@@ -61,12 +63,11 @@ static void git_ask(Doc *d)
     if (!git_dir(dir, x) || !git_exe() || !(g = calloc(1, sizeof *g))) { free(d->gitH); d->gitH = 0; d->gitN = 0; d->gitVer = 0; return; } lstrcpyW(g->path, d->path); start_thread(git_thread, g);
 }
 
-/* Which lines are new, changed, or have deleted lines above them. Myers' way of comparing, on the part between the equal start and end. */
-static void git_compare(Doc *d)
+/* Which lines are different? Gives the number of blocks. Myers' way of comparing, on the part between the equal start and end. */
+static int compare(const unsigned *o, int no, const unsigned *q, int nq, Hunk **out)
 {
-    int i, j, a = 0, n, m, max, k, dd = 0, found = 0, *v = 0, **trail = 0, nT = 0; unsigned *q; BYTE *x, *y; const unsigned *o = d->gitH; int no = d->gitN;
-    if (d->gitVer == d->ver) return; d->gitVer = d->ver; for (i = 0; i < d->nL; i++) d->L[i].mark = 0; if (!o || d->nL > 200000) return; q = malloc(d->nL * 4); if (!q) return; for (i = 0; i < d->nL; i++) q[i] = line_hash(d->L[i].t, d->L[i].n);
-    n = no; m = d->nL; while (a < n && a < m && o[a] == q[a]) a++; while (n > a && m > a && o[n - 1] == q[m - 1]) { n--; m--; } o += a; n -= a; m -= a;
+    int i, j, a = 0, n, m, max, k, dd = 0, found = 0, *v = 0, **trail = 0, nT = 0, nB = 0, cap = 0; BYTE *x, *y; Hunk *b = 0;
+    n = no; m = nq; while (a < n && a < m && o[a] == q[a]) a++; while (n > a && m > a && o[n - 1] == q[m - 1]) { n--; m--; } o += a; n -= a; m -= a;
     x = calloc(n + 1, 1); y = calloc(m + 1, 1);              /* 1: this line stayed */
     max = n + m < 1500 ? n + m : 1500; v = calloc(2 * max + 3, 4); trail = calloc(max + 1, sizeof *trail);
     if (x && y && v && trail && n && m) for (dd = 0; dd <= max && !found; dd++) {
@@ -81,20 +82,27 @@ static void git_compare(Doc *d)
     }
     if (x && y) for (i = j = 0; i < n || j < m;) {               /* a block without equal lines: gone, new, or both */
         int gone = 0, came = j; while (i < n && !x[i]) { i++; gone++; } while (j < m && !y[j]) j++;
-        for (k = came; k < j; k++) d->L[a + k].mark = gone ? MARK_CHANGED : MARK_NEW;
-        if (gone && came == j) { if (a + j < d->nL) d->L[a + j].mark |= MARK_GONE; else d->L[d->nL - 1].mark |= MARK_GONE_END; }
+        if (gone || j > came) { b = grow(b, nB + 1, &cap, sizeof *b); b[nB].o = a + i - gone; b[nB].no = gone; b[nB].n = a + came; b[nB++].nn = j - came; }
         while (i < n && j < m && x[i] && y[j]) { i++; j++; } if (i < n && j >= m && x[i]) break;
     }
-    for (i = 0; i < nT; i++) free(trail[i]); free(trail); free(v); free(x); free(y); free(q);
+    for (i = 0; i < nT; i++) free(trail[i]); free(trail); free(v); free(x); free(y); *out = b; return nB;
+}
+static void git_compare(Doc *d)                 /* lines that are new, changed, or have deleted lines above them */
+{
+    int i, k, n; unsigned *q; Hunk *b = 0; if (d->gitVer == d->ver) return; d->gitVer = d->ver; for (i = 0; i < d->nL; i++) d->L[i].mark &= ~MARK_ALL; if (!d->gitH || d->nL > 200000 || !(q = malloc(d->nL * 4))) return;
+    for (i = 0; i < d->nL; i++) q[i] = line_hash(d->L[i].t, d->L[i].n); n = compare(d->gitH, d->gitN, q, d->nL, &b); free(q);
+    for (i = 0; i < n; i++) { for (k = 0; k < b[i].nn; k++) d->L[b[i].n + k].mark |= b[i].no ? MARK_CHANGED : MARK_NEW; if (!b[i].nn) { if (b[i].n < d->nL) d->L[b[i].n].mark |= MARK_GONE; else d->L[d->nL - 1].mark |= MARK_GONE_END; } }
+    free(b);
 }
 
 static void git_got(GitBase *g)
 {
-    Doc *d = find_doc(g->path); if (!d) { free(g->h); free(g); return; } free(d->gitH); d->gitH = g->ok ? g->h : 0; d->gitN = g->ok ? g->n : 0; if (!g->ok) free(g->h); free(g); d->gitVer = 0; git_compare(d); redraw();
+    Doc *d; if (g->want) { diff_got(g); return; } d = find_doc(g->path); if (!d) { free(g->h); free(g); return; } free(d->gitH); d->gitH = g->ok ? g->h : 0; d->gitN = g->ok ? g->n : 0; if (!g->ok) free(g->h); free(g); d->gitVer = 0; git_compare(d); if (d == dfNew) diff_ask(d); redraw();
 }
 static void git_look(void)                      /* every two seconds: another branch or a new commit? */
 {
     static WCHAR was[200]; static Doc *wasD; WCHAR from[PATHS], g[PATHS], p[PATHS]; static const WCHAR *f[] = { L"HEAD", L"logs\\HEAD", L"index" }; WIN32_FILE_ATTRIBUTE_DATA q; unsigned s = 7; int i;
-    if (D && D->path) folder_of(D->path, from); else lstrcpyW(from, root); if (*from && git_dir(from, g)) { for (i = 0; g[i]; i++) s = s * 31 + g[i]; for (i = 0; i < 3; i++) if (join(p, g, f[i]) && GetFileAttributesExW(p, GetFileExInfoStandard, &q)) s = s * 31 + q.ftLastWriteTime.dwLowDateTime; }
+    if (D && D->path) folder_of(D->path, from); else lstrcpyW(from, root); if (*from && git_dir(from, g)) { for (i = 0; g[i]; i++) s = s * 31 + g[i]; for (i = 0; i < 3; i++) if (join(p, g, f[i]) && GetFileAttributesExW(p, GetFileExInfoStandard, &q)) s = s * 31 + q.ftLastWriteTime.dwLowDateTime;
+        _snwprintf(from, PATHS, L"refs\\heads\\%s", branch); for (i = 0; from[i]; i++) if (from[i] == '/') from[i] = '\\'; if (*branch && join(p, g, from) && GetFileAttributesExW(p, GetFileExInfoStandard, &q)) s = s * 31 + q.ftLastWriteTime.dwLowDateTime; }      /* git moves the branch last, so looking a moment too early is made good */
     if (!s) s = 1; if (s != gitSig || D != wasD) { gitSig = s; wasD = D; read_branch(); if (lstrcmpW(was, branch)) { lstrcpyW(was, branch); redraw(); } } git_ask(D); if (E) git_ask(E);
 }
