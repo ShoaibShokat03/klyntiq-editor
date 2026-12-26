@@ -13,6 +13,7 @@ static const Setting settings[] = {
     { 1, K_STEP, 1, &codeSize, L"Text size", L"Size of the code. Ctrl and the mouse wheel do the same." },
     { 1, K_STEP, 2, &newTab, L"Indentation of new files", L"Spaces for each level. Files that already have indentation keep their own." },
     { 1, K_SWITCH, 0, &sugAuto, L"Suggestions while typing", L"Show words that fit. When this is off, Ctrl+Space still shows them." },
+    { 1, K_SWITCH, C_WRAP, &wrapOn, L"Word wrap", L"Long lines go on in the next row, so nothing is hidden at the right. Alt+Z does the same." },
     { 2, K_SWITCH, 0, &mapOn, L"Minimap", L"A small picture of the whole file on the right side." },
     { 2, K_SWITCH, 0, &sideOn, L"Side bar", L"Explorer and search on the left side. Ctrl+B does the same." },
     { 3, K_SWITCH, 0, &liveOn, L"Reload pages when I save", L"Pages open in the browser load again after you save a file." },

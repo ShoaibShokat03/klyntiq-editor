@@ -2,7 +2,7 @@
 
 typedef struct { int l, c; } Pos;                       /* line, character */
 typedef struct { Pos a, p; int want; } Cur;             /* anchor, caret, wanted x when moving up and down (-1 = none) */
-typedef struct { WCHAR *t; int n, cap; WORD st; BYTE eol; } Line;   /* cap 0 = text still lives in the loaded file block */
+typedef struct { WCHAR *t; int n, cap; WORD st; BYTE eol, mark; int rows; } Line;   /* cap 0 = text still lives in the loaded file block */
 typedef struct { Pos a; WCHAR *del, *ins; int nd, ni, group; Cur *before, *after; int nb, na; } Op;
 static int newTab = 4;                                  /* indentation of new files */
 enum { UTF8, UTF8BOM, UTF16LE, UTF16BE, ANSI };
@@ -16,10 +16,12 @@ typedef struct {
     Op *ops; int nOps, at, capOps, savedAt, group, groupKind; DWORD groupTime; Cur *stash; int nStash;
     unsigned ver, backedUp, goneVer, shown; int backupId, gone, view;             /* gone: its file was deleted or moved by another program */
     double sx, sy, tx, ty;                              /* scroll position and where it is gliding to */
+    unsigned *gitH, gitVer, gitAsked; int gitN;                 /* the committed lines, see git.c */
+    int wide, ww, wkey, topN, *top, capTop; unsigned wver;      /* widest line seen; word wrap, see wrap.c */
     FILETIME stamp;
 } Doc;
 
-static Doc **docs; static int nDocs, capDocs; static Doc *D;
+static Doc **docs; static int nDocs, capDocs; static Doc *D, *E, *brkD;                        /* E: the file in the other half of a split view */
 static int nextBackup = 1;
 
 static void *grow(void *p, int need, int *cap, int size)
@@ -63,7 +65,7 @@ static void room(Line *l, int need)
 
 static Pos raw_insert(Doc *d, Pos a, const WCHAR *s, int n)
 {
-    int i, k = 0, start = 0; Line *l = d->L + a.l;
+    int i, k = 0, start = 0; Line *l = d->L + a.l; l->rows = 0;
     for (i = 0; i < n; i++) k += s[i] == '\n';
     if (!k) {
         room(l, l->n + n);
@@ -89,7 +91,7 @@ static Pos raw_insert(Doc *d, Pos a, const WCHAR *s, int n)
 
 static void raw_delete(Doc *d, Pos a, Pos b)
 {
-    Line *x = d->L + a.l, *y = d->L + b.l; int i;
+    Line *x = d->L + a.l, *y = d->L + b.l; int i; x->rows = 0;
     if (a.l == b.l) { if (a.c == b.c) return; room(x, x->n); memmove(x->t + a.c, x->t + b.c, (x->n - b.c) * 2); x->n -= b.c - a.c; return; }
     x->n = a.c; room(x, a.c + y->n - b.c);
     memcpy(x->t + a.c, y->t + b.c, (y->n - b.c) * 2); x->n += y->n - b.c; x->eol = y->eol;
@@ -270,7 +272,8 @@ static void free_doc(Doc *d)
     int i;
     for (i = 0; i < d->nL; i++) if (d->L[i].cap) free(d->L[i].t);
     for (i = 0; i < d->nOps; i++) free_op(d->ops + i);
-    free(d->ops); free(d->stash); free(d->cur); free(d->L); free(d->base); free(d->path); free(d);
+    if (brkD == d) brkD = 0;
+    free(d->gitH); free(d->top); free(d->ops); free(d->stash); free(d->cur); free(d->L); free(d->base); free(d->path); free(d);
 }
 
 static void guess_indent(Doc *d)
@@ -295,7 +298,7 @@ static Doc *doc_from(WCHAR *text, int n)        /* takes ownership of text */
     for (i = 0; i <= n; i++) if (i == n || text[i] == '\n') {
         Line *l; int end = i, cr = i < n && i > start && text[i - 1] == '\r';
         d->L = grow(d->L, d->nL + 1, &d->capL, sizeof *d->L); l = d->L + d->nL++;
-        l->t = text + start; l->n = end - start - cr; l->cap = 0; l->st = 0; l->eol = i == n ? 0 : cr ? CRLF : LF;
+        l->t = text + start; l->n = end - start - cr; l->cap = 0; l->st = 0; l->rows = 0; l->mark = 0; l->eol = i == n ? 0 : cr ? CRLF : LF;
         if (cr) crlf++; else if (i < n) lf++;
         start = i + 1;
     }

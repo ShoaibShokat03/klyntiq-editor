@@ -9,7 +9,7 @@ typedef struct { WCHAR c; COLORREF f, b; } Cell;
 typedef struct { Cell *c; int n; } Old;
 typedef struct {
     int id, isRun, site, siteAt, sitePort, siteNew, cols, rows, cx, cy, wrap, bold, inverse, hide, view, top, bot; volatile LONG closing;
-    void *pc; HANDLE in, out, proc;
+    void *pc; HANDLE in, out, proc; DWORD pid;
     Cell *g; COLORREF f, b; Old old[OLD_LINES]; int nOld, firstOld; LONG dropped;
     int state, arg[16], nArg, mark, nPend; BYTE pend[4];
     WCHAR title[80]; Pos sa, sp; int saveX, saveY;              /* selection: l counts from the oldest line ever printed */
@@ -71,7 +71,7 @@ static int new_term(const WCHAR *cmd, const WCHAR *dir, const WCHAR *title, int 
     terms[nTerms++] = t; termAt = nTerms - 1;
     if ((th = CreateThread(0, 65536, term_read, w, 0, &id))) CloseHandle(th);
     if (!CreateProcessW(0, line, 0, 0, 0, 0x80000 | CREATE_UNICODE_ENVIRONMENT, 0, dir && *dir ? dir : 0, &si.s, &pi)) { free(si.attr); end_term(termAt); return 0; }
-    free(si.attr); CloseHandle(pi.hThread);
+    free(si.attr); CloseHandle(pi.hThread); t->pid = pi.dwProcessId;
     w = malloc(sizeof *w); w->id = t->id; w->h = pi.hProcess; w->t = 0;
     if ((th = CreateThread(0, 65536, term_wait, w, 0, &id))) CloseHandle(th);
     return t->id;

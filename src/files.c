@@ -102,7 +102,9 @@ static DWORD WINAPI watch(void *arg)
     FindCloseChangeNotification(h); return 0;
 }
 
-static void start_thread(LPTHREAD_START_ROUTINE f, void *arg) { DWORD id; HANDLE t = CreateThread(0, 65536 * 4, f, arg, 0, &id); if (t) { SetThreadPriority(t, THREAD_PRIORITY_BELOW_NORMAL); CloseHandle(t); } }
+/* slow: long work that may wait when the PC is busy. Never for something that is waited for: with all cores busy it can take many seconds to start. */
+static void start_work(LPTHREAD_START_ROUTINE f, void *arg, int slow) { DWORD id; HANDLE t = CreateThread(0, 65536 * 4, f, arg, 0, &id); if (t) { if (slow) SetThreadPriority(t, THREAD_PRIORITY_BELOW_NORMAL); CloseHandle(t); } }
+static void start_thread(LPTHREAD_START_ROUTINE f, void *arg) { start_work(f, arg, 0); }
 
 /* ---------- walking a project ---------- */
 typedef int (*Visit)(const WCHAR *path, DWORD size, void *ctx);
@@ -215,7 +217,7 @@ static void search_project(const WCHAR *q, int n, int exact, int whole)
         if (d->path) { j->skip = grow(j->skip, j->nSkip + 1, &cap, sizeof *j->skip); j->skip[j->nSkip++] = dup(d->path); }
         if (g->n) add_group(g); else free_group(g);
     }
-    if (*root) { searching = 1; start_thread(search_thread, j); } else free(j);
+    if (*root) { searching = 1; start_work(search_thread, j, 1); } else free(j);
 }
 
 /* ---------- Windows dialogs and shell, loaded when first used ---------- */

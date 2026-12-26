@@ -2,7 +2,7 @@
 
 # Klyntiq
 
-A small, fast code editor for Windows that looks and works like VS Code. Written in pure C with the Windows API: 0.5 MB, about 8 MB of RAM, no internet needed.
+A small, fast code editor for Windows that looks and works like VS Code. Written in pure C with the Windows API: under 0.7 MB, about 8 MB of RAM, no internet needed.
 
 ![Klyntiq](screenshot.png)
 
@@ -29,6 +29,11 @@ To remove Klyntiq, choose **Settings > About and uninstall**, or **Windows Setti
 - Tabs with unsaved marks. Unsaved text survives closing the editor
 - Find and replace in the file and in all project files, with match case and whole words
 - `Ctrl+P` go to file, `Ctrl+Shift+P` all commands, `Ctrl+G` go to line
+- **Split view** (`Ctrl+\`): two files side by side, drag the line between them. `Ctrl+1` and `Ctrl+2` go to the left and the right one. Right-click a file or a tab for Open to the Side
+- **Go to Symbol** (`Ctrl+Shift+O`, or `@` in `Ctrl+P`): jump to a function, class or heading in the file
+- **Word wrap** (`Alt+Z`)
+- **Git**: marks beside new, changed and deleted lines, and the branch name at the bottom. Click it to commit, pull, push, see changes, or switch branch
+- **Docker and Redis** in the Terminal menu: containers, images, compose, building an image, the Redis command line, and starting a Redis server that only this PC can reach. These and the Git commands run in the terminal and use the programs you have installed
 - Several cursors (`Ctrl+D`, `Alt+Click`), move and copy lines, comments, bracket pairs, automatic closing tags
 - SQLite databases (`.db`, `.sqlite`) open as tables, only for reading
 - Colouring for more than 45 languages and file types, Asaan (`.an`) too: also `.env`, Git, Docker, Make, CSV, log and diff files, and indentation formatting (`Shift+Alt+F`) for bracket languages, HTML and JSX
@@ -39,7 +44,7 @@ To remove Klyntiq, choose **Settings > About and uninstall**, or **Windows Setti
 
 All keys: **Settings > Keyboard shortcuts**.
 
-Not included: extensions, debugger, Git view, language servers, folding, split view, word wrap.
+Not included: extensions, debugger, language servers, folding.
 
 ## Source
 
@@ -58,8 +63,12 @@ Not included: extensions, debugger, Git view, language servers, folding, split v
 | `src/feedback.c` | Feedback box |
 | `src/update.c` | Looking for a new version and installing it |
 | `src/net.c` | Web requests for feedback and updates |
-| `src/version.h` | The version. Release it on GitHub with the same number, for example `v0.5` |
+| `src/version.h` | The version. Release it on GitHub with the same number, for example `v0.6` |
 | `src/term.c` | Terminal |
+| `src/git.c` | Git marks and the branch name |
+| `src/tools.c` | Git, Docker and Redis commands |
+| `src/wrap.c` | Word wrap |
+| `src/symbols.c` | Functions, classes and headings for Go to Symbol |
 | `src/ui.c` | Drawing |
 | `src/windows.c` | Several windows at the same time |
 | `src/main.c` | Keys, mouse, commands, session |

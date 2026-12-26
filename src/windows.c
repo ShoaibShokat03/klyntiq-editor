@@ -64,8 +64,8 @@ static int hand_over(const WCHAR *p)            /* a file goes to the window wit
 static unsigned lastSig;
 static unsigned settings_sig(void)              /* changes when a setting that all windows share changes */
 {
-    int v[10], i, k; unsigned h = 7; const WCHAR *s; v[0] = autoSave; v[1] = sugAuto; v[2] = askDelete; v[3] = liveOn; v[4] = portWanted; v[5] = newTab; v[6] = upAuto; v[7] = upHour; v[8] = mapOn; v[9] = codeSize;
-    for (i = 0; i < 10; i++) h = h * 31 + v[i]; for (i = 0; i < nRecent + 2; i++) { for (s = i < nRecent ? recent[i] : i == nRecent ? upWas : newHome, k = 0; s[k]; k++) h = h * 31 + s[k]; h = h * 31 + 1; } return h;
+    int v[11], i, k; unsigned h = 7; const WCHAR *s; v[0] = autoSave; v[1] = sugAuto; v[2] = askDelete; v[3] = liveOn; v[4] = portWanted; v[5] = newTab; v[6] = upAuto; v[7] = upHour; v[8] = mapOn; v[9] = codeSize; v[10] = wrapOn;
+    for (i = 0; i < 11; i++) h = h * 31 + v[i]; for (i = 0; i < nRecent + 2; i++) { for (s = i < nRecent ? recent[i] : i == nRecent ? upWas : newHome, k = 0; s[k]; k++) h = h * 31 + s[k]; h = h * 31 + 1; } return h;
 }
 static void share_settings(void)                /* after they were written */
 {
