@@ -714,6 +714,12 @@ static void stop_site(void)                     /* waits until the website has l
 #include "markdown.c"
 #include "server.c"
 static WCHAR siteFile[PATHS]; static DWORD siteRunAt; static int siteAgain;
+/* Does this .an file belong to the website that runs? A file with its own main, or in another folder, is another program. */
+static int of_site(const WCHAR *p)
+{
+    WCHAR dir[PATHS], *t; BYTE *raw; int n, enc, len; if (!lstrcmpiW(siteFile, p)) return 1; folder_of(siteFile, dir); if (!under(p, dir) || !(raw = read_file(p, &n, 0))) return 0;
+    t = decode(raw, n, &enc, &len); free(raw); t[len] = 0; n = wcsstr(t, L"fn main(") != 0; free(t); return !n;
+}
 static void open_site(int port, int again)      /* again: F5 started it once more, so its page is open already */
 {
     int k; no_url(); srvSince = GetTickCount();
@@ -954,7 +960,7 @@ static void run_command(int c)
     case C_TRIM: trim_lines(); break;
     case C_SUGGEST: suggest(1); break;
     case C_PALETTE: open_quick(1, L">"); break;
-    case C_SERVE: if (focusAt != AT_TREE && D) { if ((dirty(D) || !D->path) && !save_doc(D, 0)) break; } web_path(p); if (*p) { Doc *d = find_doc(p); if (d && dirty(d) && !save_doc(d, 0)) break; if (is_file(p) && lang_of(p) == L_ASAAN) { if (site_port()) open_site(site_port(), 0); else if (!lstrcmpiW(siteFile, p) && GetTickCount() - siteRunAt < 3000) say(L"The website is starting..."); else { open_file(p, 0); run_file(); } break; } open_served(p); } else say(L"Open a file or a folder first."); break;
+    case C_SERVE: if (focusAt != AT_TREE && D) { if ((dirty(D) || !D->path) && !save_doc(D, 0)) break; } web_path(p); if (*p) { Doc *d = find_doc(p); if (d && dirty(d) && !save_doc(d, 0)) break; if (is_file(p) && lang_of(p) == L_ASAAN) { if (site_port() && of_site(p)) open_site(site_port(), 0); else if (!lstrcmpiW(siteFile, p) && GetTickCount() - siteRunAt < 3000) say(L"The website is starting..."); else { open_file(p, 0); run_file(); } break; } open_served(p); } else say(L"Open a file or a folder first."); break;
     case C_STOPSERVE: if (server_on()) stop_server(); else say(L"The server is not running."); break;
     case C_PORTS: port_menu(); break;
     case C_NEWPROJ: if (newOn) new_close(); else new_open(); break;

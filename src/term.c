@@ -169,13 +169,14 @@ static void do_code(Term *t, WCHAR c)
     }
 }
 
-/* a website started with F5 (Asaan) says "ready: http://localhost:8080". It is read as it is printed, so a small or hidden terminal does not matter. */
+/* a website started with F5 (Asaan) says "ready: http://localhost:8080". It is read as it is printed, so a small or hidden terminal does not matter.
+   Windows prints the whole screen again when the size changes, so the same address again is not a new website. */
 static void site_char(Term *t, WCHAR c)
 {
     static const WCHAR key[] = L"ready: http://localhost:"; int n = lstrlenW(key);
     if (t->siteAt < n) { if (c < ' ') return; t->siteAt = c == key[t->siteAt] ? t->siteAt + 1 : c == 'r'; t->sitePort = 0; return; }
     if (digit(c) && t->sitePort < 65536) { t->sitePort = t->sitePort * 10 + c - '0'; return; }
-    if (t->sitePort > 0 && t->sitePort < 65536) { t->site = t->sitePort; t->siteNew = 1; } t->siteAt = 0;
+    if (t->sitePort > 0 && t->sitePort < 65536) { t->siteNew |= t->site != t->sitePort; t->site = t->sitePort; } t->siteAt = 0;
 }
 static int site_port(void) { int i; for (i = nTerms - 1; i >= 0; i--) if (terms[i]->isRun && terms[i]->site) return terms[i]->site; return 0; }
 static int site_ready(Term *t)                  /* 1 once, when the address was printed. When the prompt is back, the website has ended */
