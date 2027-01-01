@@ -26,7 +26,7 @@ enum { C_NONE, C_NEW, C_OPEN, C_OPENDIR, C_CLOSEDIR, C_SAVE, C_SAVEAS, C_SAVEALL
     C_COMMENT, C_FORMAT, C_ALL, C_ADDNEXT, C_ADDALL, C_ADDUP, C_ADDDOWN, C_COPYUP, C_COPYDOWN, C_MOVEUP, C_MOVEDOWN, C_DELLINE, C_PICKLINE, C_BRACKET, C_INDENT, C_OUTDENT, C_BELOW, C_ABOVE, C_UPPER, C_LOWER, C_TRIM,
     C_PALETTE, C_VIEWFILES, C_VIEWSEARCH, C_SIDEBAR, C_PANEL, C_TERMINAL, C_MINIMAP, C_BIGGER, C_SMALLER, C_NORMAL, C_QUICK, C_GOTO, C_NEXTTAB, C_PREVTAB, C_NEXT, C_PREV, C_RUN, C_STOP, C_NEWTERM, C_LANG, C_KEYS, C_ABOUT, C_UNINSTALL,
     C_NEWHERE, C_NEWDIR, C_REFRESH, C_COLLAPSE, C_RENAME, C_DELETE, C_REVEAL, C_COPYPATH, C_SETTINGS, C_MORE, C_CLOSEOTHERS, C_TERMHERE, C_SUGGEST, C_AUTOSAVE, C_DUPLICATE, C_COPYREL, C_SERVE, C_STOPSERVE, C_PORTS, C_PREVIEW, C_NEWPROJ, C_FEEDBACK, C_UPDATE, C_NEWWINDOW, C_DIRWINDOW, C_ROWWINDOW, C_WRAP, C_SYMBOL, C_SPLIT, C_SIDEOPEN, C_LEFTHALF, C_RIGHTHALF, C_GITMENU, C_DOCKERMENU, C_REDISMENU, C_APPMENU, C_MDBOLD, C_MDITALIC, C_MDLINK, C_MDTASK, C_MDTABLE, C_PHONES, C_USBTOOLS, C_EMULATOR, C_FLUTTER, C_STUDIO,
-    C_FOLD, C_UNFOLD, C_FOLDALL, C_UNFOLDALL, C_NEXTPROB, C_PROBLEMS, C_CHECK, C_DIFF, C_NEXTCHANGE, C_PREVCHANGE, C_PUTBACK, C_DEFINE, C_BACK, C_FMTSAVE, C_SNIPPETS };
+    C_FOLD, C_UNFOLD, C_FOLDALL, C_UNFOLDALL, C_NEXTPROB, C_PROBLEMS, C_CHECK, C_DIFF, C_NEXTCHANGE, C_PREVCHANGE, C_PUTBACK, C_DEFINE, C_BACK, C_FMTSAVE, C_SNIPPETS, C_AGAIN };
 #include "version.h"
 
 #include "buffer.c"
@@ -53,7 +53,7 @@ static const Command commands[] = {
     { C_PALETTE, L"All Commands", L"Ctrl+Shift+P", 'P', CTRL | SHIFT }, { C_VIEWFILES, L"Show Explorer", L"Ctrl+Shift+E", 'E', CTRL | SHIFT }, { C_VIEWSEARCH, L"Show Search", L"", 0, 0 }, { C_SIDEBAR, L"Show or Hide Side Bar", L"Ctrl+B", 'B', CTRL }, { C_PANEL, L"Show or Hide Panel", L"Ctrl+J", 'J', CTRL },
     { C_TERMINAL, L"Terminal", L"Ctrl+`", VK_OEM_3, CTRL }, { C_MINIMAP, L"Show or Hide Minimap", L"", 0, 0 }, { C_WRAP, L"Word Wrap", L"Alt+Z", 'Z', ALT }, { C_SPLIT, L"Split View", L"Ctrl+\\", VK_OEM_5, CTRL, 1 }, { C_SIDEOPEN, L"Open to the Side", L"", 0, 0 }, { C_LEFTHALF, L"Go to Left Half", L"Ctrl+1", '1', CTRL, 1 }, { C_RIGHTHALF, L"Go to Right Half", L"Ctrl+2", '2', CTRL, 1 }, { C_BIGGER, L"Bigger Text", L"Ctrl+=", VK_OEM_PLUS, CTRL }, { C_SMALLER, L"Smaller Text", L"Ctrl+-", VK_OEM_MINUS, CTRL }, { C_NORMAL, L"Normal Text Size", L"Ctrl+0", '0', CTRL },
     { C_QUICK, L"Go to File...", L"Ctrl+P", 'P', CTRL }, { C_SYMBOL, L"Go to Symbol...", L"Ctrl+Shift+O", 'O', CTRL | SHIFT, 1 }, { C_GOTO, L"Go to Line...", L"Ctrl+G", 'G', CTRL, 1 }, { C_NEXTTAB, L"Next Tab", L"Ctrl+Tab", VK_TAB, CTRL, 1 }, { C_PREVTAB, L"Previous Tab", L"Ctrl+Shift+Tab", VK_TAB, CTRL | SHIFT, 1 }, { C_NEXT, L"Next Match", L"F3", VK_F3, 0, 1 }, { C_PREV, L"Previous Match", L"Shift+F3", VK_F3, SHIFT, 1 },
-    { C_RUN, L"Run This File", L"F5", VK_F5, 0, 1 }, { C_STOP, L"Stop", L"Shift+F5", VK_F5, SHIFT }, { C_NEWTERM, L"New Terminal", L"Ctrl+Shift+`", VK_OEM_3, CTRL | SHIFT }, { C_GITMENU, L"Git...", L"", 0, 0 }, { C_DOCKERMENU, L"Docker...", L"", 0, 0 }, { C_REDISMENU, L"Redis...", L"", 0, 0 }, { C_APPMENU, L"Apps and Phones...", L"", 0, 0 }, { C_LANG, L"Change Language...", L"Ctrl+K M", 'M', AFTERK, 1 },
+    { C_RUN, L"Run This File", L"F5", VK_F5, 0, 1 }, { C_STOP, L"Stop", L"Shift+F5", VK_F5, SHIFT }, { C_AGAIN, L"Restart", L"Ctrl+Shift+F5", VK_F5, CTRL | SHIFT }, { C_NEWTERM, L"New Terminal", L"Ctrl+Shift+`", VK_OEM_3, CTRL | SHIFT }, { C_GITMENU, L"Git...", L"", 0, 0 }, { C_DOCKERMENU, L"Docker...", L"", 0, 0 }, { C_REDISMENU, L"Redis...", L"", 0, 0 }, { C_APPMENU, L"Apps and Phones...", L"", 0, 0 }, { C_LANG, L"Change Language...", L"Ctrl+K M", 'M', AFTERK, 1 },
     { C_SERVE, L"Open with HTTP Server", L"Ctrl+F5", VK_F5, CTRL }, { C_STOPSERVE, L"Stop HTTP Server", L"", 0, 0 }, { C_PORTS, L"Change Server Port...", L"", 0, 0 }, { C_PREVIEW, L"Live Preview to the Side", L"Ctrl+Shift+V", 'V', CTRL | SHIFT },
     { C_ROWWINDOW, L"Open This Folder in New Window", L"", 0, 0 }, { C_REVEAL, L"Show in Windows Explorer", L"", 0, 0 }, { C_COPYPATH, L"Copy Path", L"Shift+Alt+C", 'C', SHIFT | ALT }, { C_COPYREL, L"Copy Relative Path", L"", 0, 0 }, { C_RENAME, L"Rename...", L"F2", 0, 0 }, { C_DUPLICATE, L"Duplicate", L"", 0, 0 }, { C_DELETE, L"Delete", L"Del", 0, 0 }, { C_TERMHERE, L"Open in Terminal", L"", 0, 0 }, { C_NEWHERE, L"New File in Project...", L"", 0, 0 }, { C_NEWDIR, L"New Folder in Project...", L"", 0, 0 }, { C_REFRESH, L"Refresh Explorer", L"", 0, 0 }, { C_COLLAPSE, L"Collapse Folders in Explorer", L"", 0, 0 },
     { C_SETTINGS, L"Settings", L"Ctrl+,", VK_OEM_COMMA, CTRL }, { C_KEYS, L"Keyboard Shortcuts", L"Ctrl+K Ctrl+S", 'S', CTRL | AFTERK }, { C_FEEDBACK, L"Send Feedback...", L"", 0, 0 }, { C_UPDATE, L"Check for Updates...", L"", 0, 0 }, { C_ABOUT, L"About Klyntiq", L"", 0, 0 }, { C_UNINSTALL, L"Uninstall Klyntiq...", L"", 0, 0 },
@@ -70,9 +70,9 @@ static const int menus[8][24] = {
     { C_UNDO, C_REDO, 0, C_CUT, C_COPY, C_PASTE, 0, C_FIND, C_REPLACE, 0, C_FINDFILES, C_REPLFILES, 0, C_COMMENT, C_FORMAT, C_TRIM, C_SNIPPETS, -1 },
     { C_ALL, C_PICKLINE, 0, C_COPYUP, C_COPYDOWN, C_MOVEUP, C_MOVEDOWN, C_DELLINE, 0, C_ADDUP, C_ADDDOWN, C_ADDNEXT, C_ADDALL, -1 },
     { C_PALETTE, 0, C_VIEWFILES, C_VIEWSEARCH, C_TERMINAL, 0, C_SIDEBAR, C_PANEL, C_MINIMAP, C_WRAP, C_SPLIT, C_PREVIEW, 0, C_BIGGER, C_SMALLER, C_NORMAL, 0, C_FOLDALL, C_UNFOLDALL, 0, C_LANG, -1 },
-    { C_QUICK, C_SYMBOL, C_DEFINE, C_BACK, 0, C_GOTO, C_BRACKET, 0, C_PROBLEMS, C_NEXTPROB, 0, C_DIFF, C_NEXTCHANGE, C_PREVCHANGE, 0, C_NEXTTAB, C_PREVTAB, 0, C_NEXT, C_PREV, -1 }, { C_RUN, C_STOP, C_APPMENU, 0, C_SERVE, C_STOPSERVE, C_PORTS, -1 }, { C_NEWTERM, C_TERMINAL, C_STOP, 0, C_GITMENU, C_DOCKERMENU, C_REDISMENU, C_APPMENU, -1 }, { C_KEYS, C_PALETTE, 0, C_FEEDBACK, C_UPDATE, 0, C_ABOUT, C_UNINSTALL, -1 } };
+    { C_QUICK, C_SYMBOL, C_DEFINE, C_BACK, 0, C_GOTO, C_BRACKET, 0, C_PROBLEMS, C_NEXTPROB, 0, C_DIFF, C_NEXTCHANGE, C_PREVCHANGE, 0, C_NEXTTAB, C_PREVTAB, 0, C_NEXT, C_PREV, -1 }, { C_RUN, C_STOP, C_AGAIN, C_APPMENU, 0, C_SERVE, C_STOPSERVE, C_PORTS, -1 }, { C_NEWTERM, C_TERMINAL, C_STOP, C_AGAIN, 0, C_GITMENU, C_DOCKERMENU, C_REDISMENU, C_APPMENU, -1 }, { C_KEYS, C_PALETTE, 0, C_FEEDBACK, C_UPDATE, 0, C_ABOUT, C_UNINSTALL, -1 } };
 
-enum { T_BLINK = 1, T_GLIDE, T_IDLE, T_TREE, T_TIP, T_SEARCH, T_DRAG, T_URL, T_PV, T_UPDATE, T_GIT, T_MARKS, T_CHECK };
+enum { T_BLINK = 1, T_GLIDE, T_IDLE, T_TREE, T_TIP, T_SEARCH, T_DRAG, T_URL, T_PV, T_UPDATE, T_GIT, T_MARKS, T_CHECK, T_RUN };
 enum { DR_NONE, DR_TEXT, DR_SPLIT, DR_PANEL, DR_VBAR, DR_HBAR, DR_MAP, DR_FIELD, DR_TERM, DR_TAB, DR_SBAR, DR_TBAR, DR_ROW, DR_PV, DR_HALF };
 static int drag, dragUnit, dragGrab, afterK, testing, menuNext, treeWaiting; static Pos dragA, dragB;
 static Doc *preview; static WCHAR closedPaths[10][PATHS]; static int nClosed;
@@ -693,23 +693,17 @@ static void take_pick(int i)
 }
 
 /* ---------- running ---------- */
+static void begin_run(Term *t);
 static int open_terminal(const WCHAR *cmd, const WCHAR *dir, const WCHAR *title, int isRun)
 {
     int cols = 100, rowsN = panelH / lh - 2, id; if (panelOn && termR.right > termR.left) { cols = (termR.right - termR.left) / cw; rowsN = (termR.bottom - termR.top) / lh; } else cols = (W - S(82) - (sideOn ? sideW : 0)) / cw;
     if (!MakePc) { shell_open(0, L"cmd.exe", cmd[7] ? cmd + 8 : 0); return 0; }
     if (nTerms == 8) { say(L"Close a terminal first. Eight are open."); return 0; }
     id = new_term(cmd, dir, title, isRun, cols, rowsN); if (!id) { say(L"Could not start the terminal."); return 0; }
+    { Term *t = terms[nTerms - 1]; t->kind = isRun; t->cmd = dup(cmd); t->dir = dup(dir); if (lstrcmpW(cmd, L"cmd.exe")) begin_run(t); }
     panelOn = 1; focusAt = AT_TERM; focusField = -1; show_caret(); redraw(); return id;
 }
 static void close_term(int i) { HANDLE h = end_term(i); if (h) CloseHandle(h); if (!nTerms) { panelOn = 0; if (focusAt == AT_TERM) focusAt = AT_TEXT; } redraw(); }
-static void stop_run(void) { int i; for (i = nTerms - 1; i >= 0; i--) if (terms[i]->isRun) { close_term(i); say(L"Stopped"); return; } }
-
-static void stop_site(void)                     /* waits until the website has let go of its port, so the new one can take it */
-{
-    int i; MSG m; for (i = nTerms - 1; i >= 0; i--) if (terms[i]->isRun && terms[i]->site) {
-        HANDLE h = end_term(i); DWORD t = GetTickCount(); if (!h) continue; while (GetTickCount() - t < 6000 && MsgWaitForMultipleObjects(1, &h, 0, 1000, 0x40) != 0) PeekMessageW(&m, 0, 0, 0, PM_NOREMOVE); CloseHandle(h);
-    }
-}
 
 #include "markdown.c"
 #include "server.c"
@@ -743,6 +737,7 @@ static int ts_project(const WCHAR *file, WCHAR *q)
     if (!under(file, from)) return 0; r = file + lstrlenW(from); while (*r == '\\') r++; if (!join(js, to, r)) return 0; if ((dot = wcsrchr(js, '.'))) lstrcpyW(dot, L".js");
     _snwprintf(q, 3 * PATHS, L"tsc -p \"%s\" && node \"%s\"", cfg, js); return 1;
 }
+#include "running.c"
 static void run_file(void)
 {
     WCHAR c[4000], q[3 * PATHS], dir[PATHS], base[PATHS], win[MAX_PATH], tcc[PATHS], *dot, title[80]; const WCHAR *p; int l;
@@ -760,12 +755,13 @@ static void run_file(void)
     else if (!lstrcmpW(langs[l].name, L"C")) { join(tcc, exeDir, L"tcc\\tcc.exe"); if (is_file(tcc)) _snwprintf(q, 3 * PATHS, L"\"%s\" -run \"%s\"", tcc, p); else _snwprintf(q, 3 * PATHS, L"gcc -o \"%s.exe\" \"%s\" && \"%s.exe\"", base, p, base); }
     else if (!lstrcmpW(langs[l].name, L"C++")) _snwprintf(q, 3 * PATHS, L"g++ -o \"%s.exe\" \"%s\" && \"%s.exe\"", base, p, base);
     else if (!lstrcmpW(langs[l].name, L"Java")) _snwprintf(q, 3 * PATHS, L"java \"%s\"", p); else if (!lstrcmpW(langs[l].name, L"Go")) _snwprintf(q, 3 * PATHS, L"go run \"%s\"", p);
-    else if (!lstrcmpW(langs[l].name, L"Rust")) lstrcpyW(q, L"cargo run"); else if (!lstrcmpW(langs[l].name, L"Batch")) _snwprintf(q, 3 * PATHS, L"\"%s\"", p); else if (!lstrcmpW(langs[l].name, L"PowerShell")) _snwprintf(q, 3 * PATHS, L"powershell -NoProfile -ExecutionPolicy Bypass -File \"%s\"", p); else if (!lstrcmpW(langs[l].name, L"Asaan")) { if (!find_asaan(tcc)) { say(L"Asaan was not found on this PC. Install Asaan to run .an files."); return; } _snwprintf(q, 3 * PATHS, L"\"%s\" run \"%s\"", tcc, p); } else if (!lstrcmpW(langs[l].name, L"Dart")) _snwprintf(q, 3 * PATHS, L"dart run \"%s\"", p);
+    else if (!lstrcmpW(langs[l].name, L"Rust")) lstrcpyW(q, L"cargo run"); else if (!lstrcmpW(langs[l].name, L"Batch")) _snwprintf(q, 3 * PATHS, L"cmd /c @\"%s\"", p);      /* its own shell, so Stop ends all of it */ else if (!lstrcmpW(langs[l].name, L"PowerShell")) _snwprintf(q, 3 * PATHS, L"powershell -NoProfile -ExecutionPolicy Bypass -File \"%s\"", p); else if (!lstrcmpW(langs[l].name, L"Asaan")) { if (!find_asaan(tcc)) { say(L"Asaan was not found on this PC. Install Asaan to run .an files."); return; } _snwprintf(q, 3 * PATHS, L"\"%s\" run \"%s\"", tcc, p); } else if (!lstrcmpW(langs[l].name, L"Dart")) _snwprintf(q, 3 * PATHS, L"dart run \"%s\"", p);
     if (!*q) { static const WCHAR *with[][2] = { { L"Ruby", L"ruby" }, { L"Perl", L"perl" }, { L"Lua", L"lua" }, { L"R", L"Rscript" }, { L"Swift", L"swift" }, { L"Groovy", L"groovy" }, { L"Elixir", L"elixir" }, { L"Haskell", L"runghc" }, { L"Zig", L"zig run" } }; int i; for (i = 0; i < 9; i++) if (!lstrcmpW(langs[l].name, with[i][0])) _snwprintf(q, 3 * PATHS, L"%s \"%s\"", with[i][1], p); }
     if (!*q) { say(L"%s files can't be run. Open a C#, JavaScript, TypeScript, PHP, Python, C, Asaan or HTML file.", langs[l].name); return; }
     siteAgain = l == L_ASAAN && !lstrcmpiW(siteFile, p) ? site_port() : 0; if (l == L_ASAAN) { lstrcpynW(siteFile, p, PATHS); siteRunAt = GetTickCount(); }
-    stop_site(); stop_run(); *note = 0; noteUntil = 0;
-    _snwprintf(c, 4000, L"cmd.exe /s /k \"%s\"", q); c[3999] = 0; _snwprintf(title, 80, L"Run: %.60s", leaf(p)); open_terminal(c, dir, title, l == L_ASAAN ? 2 : 1);
+    lstrcpynW(runPath, p, PATHS); end_runs(); *note = 0; noteUntil = 0;
+    if (*runCode) DeleteFileW(runCode); if (!temp_file(runCode, L".code")) *runCode = 0;
+    _snwprintf(c, 4000, L"cmd.exe /s /k \"%s & >\"%s\" call echo %%^errorlevel%%\"", q, *runCode ? runCode : L"nul"); c[3999] = 0; _snwprintf(title, 80, L"Run: %.60s", leaf(p)); open_terminal(c, dir, title, l == L_ASAAN ? 2 : 1); srvSince = GetTickCount();
 }
 
 static const WCHAR about[] = L"Klyntiq " VERSION L"\n\nA small, fast code editor written in C.\nYour files and text are never sent. Klyntiq only asks GitHub for a new version (you can turn this off in Settings), and sends what you write in Send Feedback when you press Send.";
@@ -837,7 +833,7 @@ static int command_icon(int c)
 {
     static const int a[][2] = { { C_FEEDBACK, G_CHAT }, { C_UPDATE, 0xE896 }, { C_NEWPROJ, G_PROJECT }, { C_NEW, 0xE7C3 }, { C_NEWWINDOW, G_DESKTOP }, { C_DIRWINDOW, 0xE8B7 }, { C_ROWWINDOW, G_DESKTOP }, { C_NEWHERE, 0xE7C3 }, { C_NEWDIR, 0xE8F4 }, { C_OPEN, 0xE8E5 }, { C_OPENDIR, 0xE8B7 }, { C_SAVE, G_SAVE }, { C_SAVEAS, G_SAVE }, { C_SAVEALL, G_SAVE }, { C_CLOSETAB, 0xE8BB }, { C_SETTINGS, 0xE713 }, { C_UNDO, G_UNDO }, { C_REDO, G_REDO }, { C_CUT, G_CUT }, { C_COPY, G_COPY }, { C_PASTE, G_PASTE },
         { C_FIND, 0xE721 }, { C_FINDFILES, 0xE721 }, { C_REPLACE, 0xE8AB }, { C_REPLFILES, 0xE8AB }, { C_FORMAT, G_LINES }, { C_DIFF, G_BRANCH }, { C_DEFINE, 0xE721 }, { C_BACK, G_UNDO }, { C_SNIPPETS, 0xE70F }, { C_COMMENT, G_NOTE }, { C_PALETTE, G_LINES }, { C_VIEWFILES, 0xE8A5 }, { C_VIEWSEARCH, 0xE721 }, { C_TERMINAL, 0xE756 }, { C_NEWTERM, 0xE710 }, { C_TERMHERE, 0xE756 }, { C_QUICK, 0xE721 }, { C_SYMBOL, G_LINES }, { C_GITMENU, G_BRANCH }, { C_SPLIT, G_SIDE }, { C_SIDEOPEN, G_SIDE }, { C_BIGGER, 0xE710 }, { C_SMALLER, 0xE738 },
-        { C_RUN, 0xE768 }, { C_STOP, G_STOP }, { C_SERVE, 0xE774 }, { C_STOPSERVE, G_STOP }, { C_PREVIEW, G_SIDE }, { C_APPMENU, G_PHONE }, { C_DUPLICATE, G_COPY }, { C_RENAME, 0xE70F }, { C_DELETE, G_BIN }, { C_REVEAL, 0xE8B7 }, { C_REFRESH, 0xE72C }, { C_KEYS, 0xE765 }, { C_ABOUT, 0xE946 }, { C_UNINSTALL, G_BIN }, { C_NEXT, 0xE74B }, { C_PREV, 0xE74A }, { C_MOVEUP, 0xE74A }, { C_MOVEDOWN, 0xE74B }, { 0, 0 } };
+        { C_RUN, 0xE768 }, { C_STOP, G_STOP }, { C_AGAIN, 0xE72C }, { C_SERVE, 0xE774 }, { C_STOPSERVE, G_STOP }, { C_PREVIEW, G_SIDE }, { C_APPMENU, G_PHONE }, { C_DUPLICATE, G_COPY }, { C_RENAME, 0xE70F }, { C_DELETE, G_BIN }, { C_REVEAL, 0xE8B7 }, { C_REFRESH, 0xE72C }, { C_KEYS, 0xE765 }, { C_ABOUT, 0xE946 }, { C_UNINSTALL, G_BIN }, { C_NEXT, 0xE74B }, { C_PREV, 0xE74A }, { C_MOVEUP, 0xE74A }, { C_MOVEDOWN, 0xE74B }, { 0, 0 } };
     int i; for (i = 0; a[i][0]; i++) if (a[i][0] == c) return a[i][1]; return 0;
 }
 static int pop_menu(const int *ids, int x, int y)
@@ -998,6 +994,7 @@ static void run_command(int c)
     case C_PREV: find_step(-1); break;
     case C_RUN: run_file(); break;
     case C_STOP: stop_run(); break;
+    case C_AGAIN: run_again(); break;
     case C_KEYS: show_keys(); break;
     case C_FEEDBACK: if (fbOn) fb_close(); else fb_open(); break;
     case C_UPDATE: up_go(); break;
@@ -1238,6 +1235,8 @@ static void click(int x, int y, int mods)
     case Z_SBAR: { int sh = sideList.bottom - sideList.top, vis = sh / S(22), bh = sh * vis / (sideRows ? sideRows : 1), by; if (bh < S(20)) bh = S(20); by = sideList.top + MulDiv(sh - bh, sideTop, sideRows - vis > 0 ? sideRows - vis : 1); dragGrab = y >= by && y < by + bh ? y - by : bh / 2; start_drag(DR_SBAR); drag_to(x, y); break; }
     case Z_TERMTAB: termAt = z.arg; focusAt = AT_TERM; focusField = -1; redraw(); break;
     case Z_TERMX: close_term(z.arg); break;
+    case Z_TSTOP: if (now - srvSince >= 800) stop_at(z.arg); break;      /* not the second click of a double-click on Run */
+    case Z_TAGAIN: if (now - srvSince >= 800) again_at(z.arg); break;
     case Z_GROUP: groups[z.arg]->open = !groups[z.arg]->open; redraw(); break;
     case Z_HIT: { Group *g = groups[z.arg >> 16]; Hit h = g->h[z.arg & 0xFFFF]; Doc *d = 0; int i, n = fields[FD_SIDE].n; for (i = 0; i < nDocs; i++) if (!docs[i]->path && !lstrcmpW(doc_name(docs[i]), g->path)) d = docs[i]; if (d) activate(d); else d = open_file(g->path, clicks == 1); if (d) { focus_text(); go_line(h.line, h.col, n); } break; }
     case Z_SUGGEST: sugAt = z.arg; take_suggestion(); break;
@@ -1383,6 +1382,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
         case T_UPDATE: up_timer(); break;
         case T_GIT: phone_timer(); if (!IsIconic(h)) git_look(); break;
         case T_MARKS: KillTimer(h, T_MARKS); if (D) git_compare(D); if (E) git_compare(E); redraw(); break;
+        case T_RUN: run_tick(); break;
         case T_CHECK: KillTimer(h, T_CHECK); check_start(); break;
         case T_PV: KillTimer(h, T_PV); pv_update(); break;
         case T_TREE: KillTimer(h, T_TREE); refreshed(); if (listener && !under(dataDir, root)) { InterlockedIncrement(&liveGen); if (pvOn && GetTickCount() - pvSaved > 2000) pv_reload(); } if (active || testing) check_disk(); break;
@@ -1426,7 +1426,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
     case WM_HITS: { Group *g = (Group *)l; if (g->gen != searchGen) free_group(g); else { add_group(g); redraw(); } return 0; }
     case WM_FOUND: if ((LONG)w == searchGen) { searching = 0; redraw(); } return 0;
     case WM_TREE: SetTimer(h, T_TREE, 300, 0); return 0;
-    case WM_OUT: { Chunk *c = (Chunk *)l; Term *t = term_by(c->id); static DWORD last; if (t) { term_out(t, c->b, c->n); if (t->isRun == 2 && site_ready(t)) open_site(t->site, t->site == siteAgain); redraw(); if (GetTickCount() - last > 60) { last = GetTickCount(); UpdateWindow(h); } } return 0; }
+    case WM_OUT: { Chunk *c = (Chunk *)l; Term *t = term_by(c->id); static DWORD last; if (t) { term_out(t, c->b, c->n); if (t->isRun == 2 && site_ready(t)) open_site(t->site, t->site == siteAgain); term_seen(t); redraw(); if (GetTickCount() - last > 60) { last = GetTickCount(); UpdateWindow(h); } } return 0; }
     case WM_ENDED: for (i = 0; i < nTerms; i++) if (terms[i]->id == (int)w) { close_term(i); break; } return 0;
     case WM_DROPFILES: { UINT (WINAPI *q)(HANDLE, UINT, WCHAR *, UINT) = from_dll(L"shell32.dll", "DragQueryFileW"); void (WINAPI *f)(HANDLE) = from_dll(L"shell32.dll", "DragFinish"); WCHAR p[PATHS]; BOOL (WINAPI *where)(HANDLE, POINT *) = from_dll(L"shell32.dll", "DragQueryPoint"); int n = q((HANDLE)w, 0xFFFFFFFF, 0, 0), row = -2; WCHAR dir[PATHS];
         if (where && where((HANDLE)w, &pt) && tree) row = row_under(pt.x, pt.y); if (row > -2) row_folder(row, dir);
@@ -1447,7 +1447,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
     if (testing) {
         if (m == WM_APP + 8) return key_down((int)w, (int)l);
         if (m == WM_APP + 9) { run_command((int)w); return 1; }
-        if (m == WM_APP + 10) switch (w) { case 0: return D ? D->cur[0].p.l : -1; case 1: return D ? D->cur[0].p.c : -1; case 2: return D ? D->nL : -1; case 3: return nDocs; case 4: return D ? D->nCur : 0; case 5: return D ? dirty(D) : 0; case 6: return nHits; case 7: return searching; case 8: return nFound; case 9: return nRows; case 10: return focusAt; case 11: return D ? D->lang : -1; case 12: return nPicks; case 13: return nTerms; case 14: return (int)(D ? D->sy / lh : 0); case 15: return autoSave; case 16: return treeEdit; case 17: return treeAt; case 18: return setOn; case 19: return D ? D->gone : 0; case 20: return sideTop; case 21: return listener ? srvPort : 0; case 22: return phpTerm ? phpPort : 0; case 23: return setSection; case 25: return pvReady; case 27: return newAt; case 28: return newOn; case 29: return fbOn; case 30: return fbState; case 31: return upState; case 32: return upShare; case 33: return site_port(); case 34: return nOpened; case 35: return slot; case 36: return codeSize; case 37: return nRecent; case 38: return D ? rows_all(D) : 0; case 39: return D ? row_of(D, D->cur[0].p) : 0; case 40: return D ? x_of(D, D->cur[0].p) : 0; case 41: return D ? D->ww : 0; case 43: { int k, a = 0; if (D) for (k = 0; k < D->nL; k++) a = a * 31 + (D->L[k].mark & MARK_ALL); return a; } case 52: return D ? D->nProb : 0; case 53: return D && D->nProb ? D->prob[0].l : -1; case 54: return D && D->nProb ? D->prob[0].c : -1; case 55: return D ? D->nFold : 0; case 56: return dfOld ? nDfB : -1; case 57: return nDefs; case 58: return nStops; case 59: return checking || formatting; case 60: { WCHAR n[PATHS]; BYTE *b; int k, y; if (!D || !join(n, dataDir, L"text.txt")) return 0; k = D->enc; D->enc = UTF8; b = encode(D, &y, &(int){0}); D->enc = k; k = put_file(n, b, y); free(b); return k; } case 61: { FILE *f; WCHAR n[PATHS]; join(n, dataDir, L"note.txt"); if ((f = _wfopen(n, L"wb"))) { fprintf(f, "%S", note); for (i = 0; D && i < D->nProb; i++) fprintf(f, "\n%d:%d:%d %S", D->prob[i].l + 1, D->prob[i].c + 1, D->prob[i].e, D->prob[i].s); fclose(f); } return 1; } case 62: return D && has_sel(D->cur) ? hi(D->cur).c - lo(D->cur).c : 0; case 44: return D ? D->gitN : 0; case 45: return E != 0; case 46: return dRight; case 47: return E ? line_at(E, (int)(E->sy / lh)) : -1; case 48: return D ? doc_index(D) : -1; case 49: return E ? doc_index(E) : -1; case 50: return MAKELONG(ed.left, ed.right); case 51: return MAKELONG(ed2.left, ed2.right); case 42: { FILE *f; int k; WCHAR n[PATHS]; if (!D) return 0; symDoc = 0; read_symbols(D); join(n, dataDir, L"symbols.txt"); if (!(f = _wfopen(n, L"wb"))) return 0; for (k = 0; k < nSyms; k++) { char b[400]; int c = WideCharToMultiByte(CP_UTF8, 0, syms[k].name, -1, b, 400, 0, 0); if (c > 1) fwrite(b, c - 1, 1, f); fprintf(f, "|%S|%d\n", syms[k].kind, syms[k].line + 1); } fclose(f); return nSyms; } case 26: return MAKELONG(pvArea.right - pvArea.left, pvArea.bottom - pvArea.top); case 24: return pointer_for((int)l & 0xFF, (int)l >> 8); }
+        if (m == WM_APP + 10) switch (w) { case 0: return D ? D->cur[0].p.l : -1; case 1: return D ? D->cur[0].p.c : -1; case 2: return D ? D->nL : -1; case 3: return nDocs; case 4: return D ? D->nCur : 0; case 5: return D ? dirty(D) : 0; case 6: return nHits; case 7: return searching; case 8: return nFound; case 9: return nRows; case 10: return focusAt; case 11: return D ? D->lang : -1; case 12: return nPicks; case 13: return nTerms; case 14: return (int)(D ? D->sy / lh : 0); case 15: return autoSave; case 16: return treeEdit; case 17: return treeAt; case 18: return setOn; case 19: return D ? D->gone : 0; case 20: return sideTop; case 21: return listener ? srvPort : 0; case 22: return phpTerm ? phpPort : 0; case 23: return setSection; case 25: return pvReady; case 27: return newAt; case 28: return newOn; case 29: return fbOn; case 30: return fbState; case 31: return upState; case 32: return upShare; case 33: return site_port(); case 34: return nOpened; case 35: return slot; case 36: return codeSize; case 37: return nRecent; case 38: return D ? rows_all(D) : 0; case 39: return D ? row_of(D, D->cur[0].p) : 0; case 40: return D ? x_of(D, D->cur[0].p) : 0; case 41: return D ? D->ww : 0; case 43: { int k, a = 0; if (D) for (k = 0; k < D->nL; k++) a = a * 31 + (D->L[k].mark & MARK_ALL); return a; } case 52: return D ? D->nProb : 0; case 53: return D && D->nProb ? D->prob[0].l : -1; case 54: return D && D->nProb ? D->prob[0].c : -1; case 55: return D ? D->nFold : 0; case 56: return dfOld ? nDfB : -1; case 57: return nDefs; case 58: return nStops; case 59: return checking || formatting; case 60: { WCHAR n[PATHS]; BYTE *b; int k, y; if (!D || !join(n, dataDir, L"text.txt")) return 0; k = D->enc; D->enc = UTF8; b = encode(D, &y, &(int){0}); D->enc = k; k = put_file(n, b, y); free(b); return k; } case 61: { FILE *f; WCHAR n[PATHS]; join(n, dataDir, L"note.txt"); if ((f = _wfopen(n, L"wb"))) { fprintf(f, "%S", note); for (i = 0; D && i < D->nProb; i++) fprintf(f, "\n%d:%d:%d %S", D->prob[i].l + 1, D->prob[i].c + 1, D->prob[i].e, D->prob[i].s); fclose(f); } return 1; } case 63: return nTerms ? terms[termAt]->running : -1; case 64: return nTerms && terms[termAt]->timed ? terms[termAt]->how : -1; case 65: return nTerms ? terms[termAt]->code : -1; case 66: return nTerms ? (int)terms[termAt]->took : -1; case 67: return termAt; case 68: { FILE *f; WCHAR n[PATHS]; int a, b, c; Term *t; if (!nTerms) return 0; t = terms[termAt]; join(n, dataDir, L"term.txt"); if (!(f = _wfopen(n, L"wb"))) return 0; for (a = 0; a < t->nOld + t->rows; a++) { Cell *r = term_line(t, a, &c); while (c && r[c - 1].c == ' ') c--; for (b = 0; b < c; b++) fputc(r[b].c < 128 ? r[b].c : '?', f); fputc('\n', f); } fclose(f); return 1; } case 62: return D && has_sel(D->cur) ? hi(D->cur).c - lo(D->cur).c : 0; case 44: return D ? D->gitN : 0; case 45: return E != 0; case 46: return dRight; case 47: return E ? line_at(E, (int)(E->sy / lh)) : -1; case 48: return D ? doc_index(D) : -1; case 49: return E ? doc_index(E) : -1; case 50: return MAKELONG(ed.left, ed.right); case 51: return MAKELONG(ed2.left, ed2.right); case 42: { FILE *f; int k; WCHAR n[PATHS]; if (!D) return 0; symDoc = 0; read_symbols(D); join(n, dataDir, L"symbols.txt"); if (!(f = _wfopen(n, L"wb"))) return 0; for (k = 0; k < nSyms; k++) { char b[400]; int c = WideCharToMultiByte(CP_UTF8, 0, syms[k].name, -1, b, 400, 0, 0); if (c > 1) fwrite(b, c - 1, 1, f); fprintf(f, "|%S|%d\n", syms[k].kind, syms[k].line + 1); } fclose(f); return nSyms; } case 26: return MAKELONG(pvArea.right - pvArea.left, pvArea.bottom - pvArea.top); case 24: return pointer_for((int)l & 0xFF, (int)l >> 8); }
         if (m == WM_APP + 13) { tool_start((int)w); return 1; }
         if (m == WM_APP + 14) return tool_exe((int)w, (WCHAR[PATHS + 60]){0});
         if (m == WM_APP + 12) return D && (int)w < D->nL ? D->L[w].mark & (l ? 255 : MARK_ALL) : -1;

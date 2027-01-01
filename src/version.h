@@ -1,4 +1,4 @@
-/* The version of the editor and of its setup. The release on GitHub has the same number, for example v0.7 */
+/* The version of the editor and of its setup. The release on GitHub has the same number, for example v0.9 */
 #ifndef VERSION
-#define VERSION L"0.8"
+#define VERSION L"0.9"
 #endif

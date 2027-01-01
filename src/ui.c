@@ -5,7 +5,7 @@ enum { F_UI, F_BOLD, F_SMALL, F_BADGE, F_ICON, F_TINY, F_CODE, F_BIG, F_MARK, F_
 enum { AT_NONE, AT_TEXT, AT_TREE, AT_TERM, AT_FIELD };
 enum { FD_FIND, FD_REPL, FD_SIDE, FD_SIDEREPL, FD_QUICK, FD_TREE, FD_NEWNAME, FD_NEWHOME, N_FIELDS };
 enum { Z_NONE, Z_MENU, Z_MIN, Z_MAX, Z_CLOSE, Z_DEAD, Z_CMD, Z_ROW, Z_ROOT, Z_SPLIT, Z_TAB, Z_TABX, Z_TABS, Z_TEXT, Z_GUTTER, Z_VBAR, Z_HBAR, Z_MAP, Z_FIELD, Z_QUICK, Z_STAT, Z_TERM, Z_TERMTAB,
-       Z_TERMX, Z_PSPLIT, Z_GROUP, Z_HIT, Z_SIDELIST, Z_SUGGEST, Z_RECENT, Z_OPT, Z_FEXPAND, Z_FCLOSE, Z_FPREV, Z_FNEXT, Z_FREPL, Z_FALL, Z_SREPL, Z_SBAR, Z_TBAR, Z_SET, Z_PV, Z_PVSPLIT, Z_NEW, Z_FEED, Z_OTHER, Z_HALF, Z_HALFX, Z_FOLD, Z_MARK, Z_PUTBACK };
+       Z_TERMX, Z_PSPLIT, Z_GROUP, Z_HIT, Z_SIDELIST, Z_SUGGEST, Z_RECENT, Z_OPT, Z_FEXPAND, Z_FCLOSE, Z_FPREV, Z_FNEXT, Z_FREPL, Z_FALL, Z_SREPL, Z_SBAR, Z_TBAR, Z_SET, Z_PV, Z_PVSPLIT, Z_NEW, Z_FEED, Z_OTHER, Z_HALF, Z_HALFX, Z_FOLD, Z_MARK, Z_PUTBACK, Z_TSTOP, Z_TAGAIN };
 enum { V_FILES, V_SEARCH };
 
 #define C_TITLE  RGB(60,60,60)
@@ -194,10 +194,11 @@ static const WCHAR *doc_name(Doc *d) { static WCHAR s[4][40]; static int k; if (
 
 static void draw_title(void)
 {
-    int h = S(30), x = S(34), i, bw = S(46), more = 0, wide = W >= S(800), fw = wide ? width(F_UI, L"Feedback", -1) + S(36) : S(30), end = W - 3 * bw - fw - S(8), fx = end, uw = 0; WCHAR t[300], u[20]; COLORREF ink2 = active ? C_TEXT : C_DIM;
+    int h = S(30), x = S(34), i, bw = S(46), more = 0, wide = W >= S(800), fw = wide ? width(F_UI, L"Feedback", -1) + S(36) : S(30), end = W - 3 * bw - fw - S(8), fx = end, uw = 0, vw = 0; WCHAR t[300], u[20]; COLORREF ink2 = active ? C_TEXT : C_DIM;
     int news = upState >= UP_READY, label = news ? wide : W >= S(1000);      /* always there: grey to look for a new version, blue when there is one */
     if (!news) { lstrcpyW(u, upState == UP_CHECKING ? L"Checking..." : L"Check updates"); uw = label ? width(F_UI, L"Check updates", -1) + S(36) : S(30); end -= uw + S(6); }
     else { if (upState == UP_LOADING) _snwprintf(u, 20, L"%d%%", upShare); else lstrcpyW(u, upState == UP_READY ? L"Update" : L"Wait..."); uw = wide ? width(F_UI, L"Update", -1) + S(36) : S(30); end -= uw + S(6); }
+    if (W >= S(620)) { vw = width(F_UI, L"v" VERSION, -1) + S(12); end -= vw; }      /* the version you have */
     box(0, 0, W, h, active ? C_TITLE : RGB(50,50,51));
     logo(S(10), (h - S(16)) / 2, S(16));
     for (i = 0; i < 8; i++) {
@@ -211,6 +212,7 @@ static void draw_title(void)
     if (*root) { int n = lstrlenW(t) - 7; memmove(t + n + 3, t + n, 16); t[n] = ' '; t[n + 1] = '-'; t[n + 2] = ' '; }
     if (setOn) lstrcpyW(t, L"Settings - Klyntiq");
     { int w = width(F_UI, t, -1), c = (W - w) / 2; if (c < x + S(12)) c = x + S(12); if (end - c > S(60)) text(F_UI, ink2, c, 0, end - c - S(8), h, t, -1, DT_END_ELLIPSIS); }
+    if (vw) { i = zone(end, S(3), vw, h - S(6), Z_CMD, C_ABOUT); tip(L"The version of Klyntiq you have"); text(F_UI, i ? C_WHITE : C_DIM, end, 0, vw - S(4), h, L"v" VERSION, -1, DT_CENTER); end += vw; }
     if (!news) {
         i = zone(end, S(3), uw, h - S(6), Z_CMD, C_UPDATE) && upState == UP_NONE; tip(upState == UP_CHECKING ? L"Looking for a new version..." : L"Look for a new version of Klyntiq");
         if (label || i) soft(end, S(3), uw, h - S(6), S(5), i ? RGB(88,88,92) : RGB(74,74,78), 255); glyph(F_ICON, i ? C_WHITE : ink2, end + S(5), S(3), S(20), h - S(6), 0xE896); if (label) text(F_UI, i ? C_WHITE : ink2, end + S(28), 0, uw - S(28), h, u, -1, DT_NOCLIP);
@@ -384,9 +386,12 @@ static void draw_server(int x, int y, int room)
 
 /* ---------- tabs ---------- */
 static int tab_w(Doc *d) { int w = width(F_UI, doc_name(d), -1) + S(66); return w < S(120) ? S(120) : w > S(260) ? S(260) : w; }
+static int run_term(void), start_again(int i);
+static void red_stop(int x, int y, int s, int id, int arg, const WCHAR *hint) { if (zone(x, y, s, s, id, arg)) soft(x, y, s, s, S(5), C_WHITE, 28); tip(hint); shape(icon_path(G_STOP), RGB(244,135,113), x + (s - S(16)) / 2, y + (s - S(16)) / 2, S(16)); }
+static void grey_button(int x, int y, int s, int code, int f, const WCHAR *hint) { zone(x, y, s, s, Z_DEAD, 5); tip(hint); glyph(f, RGB(92,92,92), x, y, s, s, code); }      /* there, but nothing to do now */
 static void draw_tabs(int x, int y, int w, int h)
 {
-    int i, tx, total = 0, tools = S(112) + server_w(w); static int lastW;
+    int i, tx, total = 0, run = run_term(), busy = run >= 0 && terms[run]->running, tools = S(144) + server_w(w); static int lastW;
     box(x, y, w, h, C_TABS); tabBar = rc(x, y, w - tools, h); zone(x, y, w, h, Z_TABS, 0);
     for (i = 0; i < nDocs; i++) total += tab_w(docs[i]);
     if (w != lastW && D) { int at = 0; lastW = w; for (i = 0; docs[i] != D; i++) at += tab_w(docs[i]); if (at + tab_w(D) - tabX > w - tools) tabX = at + tab_w(D) - w + tools; if (at < tabX) tabX = at; }      /* the open file stays in view */
@@ -407,7 +412,7 @@ static void draw_tabs(int x, int y, int w, int h)
         tx += tw;
     }
     unclip();
-    if (D) { draw_server(x + w - tools + S(4), y + (h - S(26)) / 2, w); icon_button(x + w - S(100), y + (h - S(26)) / 2, S(26), G_SIDE, Z_CMD, C_PREVIEW, L"Live preview to the side (Ctrl+Shift+V)", pvOn, F_ICON); icon_button(x + w - S(68), y + (h - S(26)) / 2, S(26), 0xE768, Z_CMD, C_RUN, L"Run this file (F5)", 0, F_ICON); icon_button(x + w - S(36), y + (h - S(26)) / 2, S(26), 0xE712, Z_CMD, C_MORE, L"More", 0, F_ICON); }
+    if (D) { draw_server(x + w - tools + S(4), y + (h - S(26)) / 2, w); icon_button(x + w - S(132), y + (h - S(26)) / 2, S(26), G_SIDE, Z_CMD, C_PREVIEW, L"Live preview to the side (Ctrl+Shift+V)", pvOn, F_ICON); if (!busy) { icon_button(x + w - S(100), y + (h - S(26)) / 2, S(26), 0xE768, Z_CMD, C_RUN, L"Run this file (F5)", 0, F_ICON); grey_button(x + w - S(68), y + (h - S(26)) / 2, S(26), 0xE72C, F_ICON, L"Restart. No program is running now"); } else { icon_button(x + w - S(68), y + (h - S(26)) / 2, S(26), 0xE72C, Z_TAGAIN, run, L"Restart the program (Ctrl+Shift+F5)", 0, F_ICON); red_stop(x + w - S(100), y + (h - S(26)) / 2, S(26), Z_TSTOP, run, terms[run]->stopAt ? L"Stopping. Click again to end it at once" : L"Stop the program (Shift+F5)"); } icon_button(x + w - S(36), y + (h - S(26)) / 2, S(26), 0xE712, Z_CMD, C_MORE, L"More", 0, F_ICON); }
 }
 
 /* ---------- the text ---------- */
@@ -630,14 +635,29 @@ static void draw_welcome(int x, int y, int w, int h)
 }
 
 /* ---------- terminal ---------- */
+static void clock_text(DWORD ms, int whole, WCHAR *s)      /* 0.42 s, 12.3 s, 1:05, 1:02:03 */
+{
+    int n = ms / 1000; if (n >= 3600) _snwprintf(s, 20, L"%d:%02d:%02d", n / 3600, n / 60 % 60, n % 60); else if (whole || n >= 60) _snwprintf(s, 20, L"%d:%02d", n / 60, n % 60);
+    else if (n >= 10) _snwprintf(s, 20, L"%d.%d s", n, (int)(ms / 100 % 10)); else _snwprintf(s, 20, L"%d.%02d s", n, (int)(ms / 10 % 100));
+}
+static int draw_clock(int x, int y, int w, int hh)      /* how long the program has been running, or took, with Stop and Restart. Gives its width */
+{
+    Term *t = terms[termAt]; WCHAR c[20], s[80]; int r = x + w - S(124), full, a, room = w - S(100) - S(120) - S(68); COLORREF q = t->running ? RGB(137,209,133) : t->how == 1 ? RGB(244,135,113) : C_DIM; const WCHAR *note = t->running ? L"How long this program has been running" : L"How long the last program ran";
+    if (t->running) icon_button(r + S(28), y + S(6), S(24), 0xE72C, Z_TAGAIN, termAt, L"Restart (Ctrl+Shift+F5)", 0, F_TINY); else grey_button(r + S(28), y + S(6), S(24), 0xE72C, F_TINY, L"Restart. Nothing is running here now");
+    if (!t->running) { if (start_again(termAt)) icon_button(r, y + S(6), S(24), 0xE768, Z_TAGAIN, termAt, L"Run it again (Ctrl+Shift+F5)", 0, F_TINY); else grey_button(r, y + S(6), S(24), 0xE768, F_TINY, L"Type a command first. This runs it again"); } else { red_stop(r, y + S(6), S(24), Z_TSTOP, termAt, t->stopAt ? L"Stopping. Click again to end it at once" : L"Stop (Shift+F5)"); }
+    if (!t->timed) return x + w - S(68) - r;
+    clock_text(t->running ? GetTickCount() - t->since : t->took, t->running, c);
+    if (t->running) _snwprintf(s, 80, t->stopAt ? L"Stopping  %s" : L"Running  %s", c); else if (t->how == 1) _snwprintf(s, 80, L"Failed (code %d) after %s", t->code, c); else _snwprintf(s, 80, t->how ? L"Stopped after %s" : L"Finished in %s", c);
+    full = width(F_SMALL, s, -1); if (full + S(40) + x + w - S(68) - r > room) { lstrcpyW(s, c); full = width(F_SMALL, s, -1); } a = full + S(24); r -= a + S(4); if (r < x + S(8)) return x + w - S(68) - r - a;
+    zone(r, y, a, hh, Z_DEAD, 3); tip(note); soft(r + S(4), y + hh / 2 - S(4), S(8), S(8), S(4), q, 255); text(F_SMALL, t->how == 1 && !t->running ? q : C_TEXT, r + S(18), y, full + S(4), hh, s, -1, 0); return x + w - S(68) - r;
+}
 static void draw_panel(int x, int y, int w, int h)
 {
-    int i, tx, hh = S(35), first, k; Term *t; static int dx[600];
+    int i, tx, hh = S(35), first, k, side; Term *t; static int dx[600];
     box(x, y, w, h, C_EDIT); box(x, y, w, 1, RGB(80,80,80)); zone(x, y, w, h, Z_DEAD, 3); zone(x, y - S(3), w, S(6), Z_PSPLIT, 0);
-    text(F_SMALL, C_TEXT, x + S(20), y, S(70), hh, L"TERMINAL", -1, 0);
-    tx = x + S(100);
+    tx = x + S(100); side = nTerms ? draw_clock(x, y, w, hh) : 0; if (x + w - S(68) - side > x + S(95)) text(F_SMALL, C_TEXT, x + S(20), y, S(70), hh, L"TERMINAL", -1, 0);      /* in a small window the time is more useful */
     for (i = 0; i < nTerms; i++) {
-        int tw = width(F_SMALL, terms[i]->title, -1) + S(34), on; if (tw > S(170)) tw = S(170); if (tx + tw > x + w - S(70)) break;
+        int tw = width(F_SMALL, terms[i]->title, -1) + S(34), on; if (tw > S(170)) tw = S(170); if (tx + tw > x + w - S(70) - side) break;
         on = zone(tx, y + S(6), tw, hh - S(12), Z_TERMTAB, i); if (i == termAt) soft(tx, y + S(6), tw, hh - S(12), S(5), C_PICKOFF, 255); else if (on) soft(tx, y + S(6), tw, hh - S(12), S(5), C_HOVER, 255);
         text(F_SMALL, i == termAt ? C_WHITE : C_DIM, tx + S(8), y, tw - S(30), hh, terms[i]->title, -1, DT_END_ELLIPSIS); icon_button(tx + tw - S(22), y + (hh - S(18)) / 2, S(18), 0xE8BB, Z_TERMX, i, L"Stop and close this terminal", 0, F_TINY); tx += tw + S(2);
     }

@@ -12,6 +12,7 @@ typedef struct {
     void *pc; HANDLE in, out, proc; DWORD pid;
     Cell *g; COLORREF f, b; Old old[OLD_LINES]; int nOld, firstOld; LONG dropped;
     int state, arg[16], nArg, mark, nPend; BYTE pend[4];
+    int kind, running, timed, marked, how, code, again, stopStep; DWORD since, took, shown, stopAt, endAt, brk; FILETIME born; WCHAR *cmd, *dir, *last;      /* how it ended: 0 well, 1 with an error, 2 stopped. last: the command that was typed */
     WCHAR title[80]; Pos sa, sp; int saveX, saveY;              /* selection: l counts from the oldest line ever printed */
 } Term;
 static Term *terms[8]; static int nTerms, termAt, termIds = 1;
@@ -22,6 +23,7 @@ static const COLORREF pal[16] = { RGB(0,0,0), RGB(205,49,49), RGB(13,188,121), R
 typedef struct { int id, n; char *b; } Chunk;
 typedef struct { int id; HANDLE h; Term *t; } Wait;
 
+static void term_typed(Term *t, const WCHAR *s, int n), term_seen(Term *t); static int is_wide(WCHAR c);
 static Term *term_by(int id) { int i; for (i = 0; i < nTerms; i++) if (terms[i]->id == id) return terms[i]; return 0; }
 
 static DWORD WINAPI term_read(void *arg)
@@ -37,7 +39,7 @@ static DWORD WINAPI term_close(void *arg)
 {
     Term *t = arg; int i; ClosePc(t->pc); CloseHandle(t->in);
     for (i = 0; i < 100 && t->closing < 2; i++) Sleep(20);
-    if (t->closing >= 2) { for (i = 0; i < OLD_LINES; i++) free(t->old[i].c); free(t->g); free(t); }
+    if (t->closing >= 2) { for (i = 0; i < OLD_LINES; i++) free(t->old[i].c); free(t->g); free(t->cmd); free(t->dir); free(t->last); free(t); }
     return 0;
 }
 static HANDLE end_term(int i)
@@ -66,7 +68,7 @@ static int new_term(const WCHAR *cmd, const WCHAR *dir, const WCHAR *title, int 
     CloseHandle(inR); CloseHandle(outW);
     memset(&si, 0, sizeof si); si.s.cb = sizeof si; si.s.dwFlags = STARTF_USESTDHANDLES;
     InitList(0, 1, 0, &size); si.attr = calloc(1, size); InitList(si.attr, 1, 0, &size); Attr(si.attr, 0, 0x20016, t->pc, sizeof(void *), 0, 0);
-    lstrcpynW(line, cmd, 4096);
+    lstrcpynW(line, cmd, 4096); SetConsoleCtrlHandler(0, 0);      /* Ctrl+C works in the terminal, also when the program that started Klyntiq had turned it off */
     w = malloc(sizeof *w); w->id = t->id; w->h = outR; w->t = t;
     terms[nTerms++] = t; termAt = nTerms - 1;
     if ((th = CreateThread(0, 65536, term_read, w, 0, &id))) CloseHandle(th);
@@ -77,10 +79,10 @@ static int new_term(const WCHAR *cmd, const WCHAR *dir, const WCHAR *title, int 
     return t->id;
 }
 
-static void term_send(Term *t, const char *b, int n) { DWORD did; if (t) { WriteFile(t->in, b, n, &did, 0); t->view = 0; t->sa = t->sp; } }
+static void term_send(Term *t, const char *b, int n) { DWORD did; if (t) { if (n == 1 && *b == 3) t->brk = GetTickCount(); WriteFile(t->in, b, n, &did, 0); t->view = 0; t->sa = t->sp; } }
 static void term_send_w(Term *t, const WCHAR *s, int n)
 {
-    char *b = malloc(n * 3 + 1); int k = WideCharToMultiByte(CP_UTF8, 0, s, n, b, n * 3, 0, 0); term_send(t, b, k); free(b);
+    char *b; int k; if (!t) return; term_typed(t, s, n); b = malloc(n * 3 + 1); k = WideCharToMultiByte(CP_UTF8, 0, s, n, b, n * 3, 0, 0); term_send(t, b, k); free(b);
 }
 
 static void keep_line(Term *t)                      /* the top line leaves the screen and joins the history */
@@ -179,10 +181,15 @@ static void site_char(Term *t, WCHAR c)
     if (t->sitePort > 0 && t->sitePort < 65536) { t->siteNew |= t->site != t->sitePort; t->site = t->sitePort; } t->siteAt = 0;
 }
 static int site_port(void) { int i; for (i = nTerms - 1; i >= 0; i--) if (terms[i]->isRun && terms[i]->site) return terms[i]->site; return 0; }
+static int prompt_row(Term *t)                 /* the row where the prompt C:\...> of the shell starts, when the cursor is behind it. -1: it is not there */
+{
+    int w = t->cols, l = t->cy, i; Cell *r; while (l && t->g[l * w - 1].c != ' ') l--; r = t->g + l * w; if (!letter(r[0].c) || r[1].c != ':' || r[2].c != '\\') return -1;
+    for (i = l * w; i < t->cy * w + t->cx + (t->wrap != 0); i++) if (t->g[i].c == '>') return l; return -1;
+}
+static int prompt_back(Term *t) { return t->cx && t->g[t->cy * t->cols + t->cx - (t->wrap ? 0 : 1)].c == '>' && prompt_row(t) >= 0; }
 static int site_ready(Term *t)                  /* 1 once, when the address was printed. When the prompt is back, the website has ended */
 {
-    int w = t->cols, l = t->cy; Cell *r; if (t->siteNew) { t->siteNew = 0; return 1; } if (!t->site || !t->cx || t->g[t->cy * w + t->cx - (t->wrap ? 0 : 1)].c != '>') return 0;
-    while (l && t->g[l * w - 1].c != ' ') l--; r = t->g + l * w; if (letter(r[0].c) && r[1].c == ':' && r[2].c == '\\') { t->site = t->siteAt = 0; t->isRun = 1; } return 0;
+    if (t->siteNew) { t->siteNew = 0; return 1; } if (t->site && prompt_back(t)) { t->site = t->siteAt = 0; t->isRun = 1; } return 0;
 }
 
 static void term_char(Term *t, WCHAR c)             /* state: 0 text, 1 after ESC, 2 in ESC [, 3 in ESC ], 4 ESC inside that, 5 one more char */

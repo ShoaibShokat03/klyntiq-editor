@@ -46,8 +46,9 @@ To remove Klyntiq, choose **Settings > About and uninstall**, or **Windows Setti
 - SQLite databases (`.db`, `.sqlite`) open as tables, only for reading
 - Colouring for more than 45 languages and file types, Asaan (`.an`) too: also `.env`, Git, Docker, Make, CSV, log and diff files, and indentation formatting (`Shift+Alt+F`) for bracket languages, HTML and JSX
 - **Prettier, Black, Ruff and gofmt**: `Shift+Alt+F` uses the one your project or PC has. Settings > Editor has a switch to format when you save, which is off at first because it runs the formatter inside the project folder
-- Terminal (`Ctrl+J`) and `F5` to run C#, JavaScript, TypeScript, PHP, Python, C, Java, Go, Asaan, HTML and more. An Asaan website opens in the browser or the preview by itself; `Shift+F5` stops it
-- **Updates**: Klyntiq asks GitHub for a new release every few hours. The **Check updates** button next to Feedback looks right away. When there is a new version, it turns into a blue **Update** button in every window. One click and Klyntiq downloads the setup, checks that it is the right file (SHA-256), installs it and opens again with your files and unsaved text. It only asks first when a program in a terminal or the server would be stopped. Settings > About has a switch to turn the check off, and a button to check now
+- Terminal (`Ctrl+J`) and `F5` to run C#, JavaScript, TypeScript, PHP, Python, C, Java, Go, Asaan, HTML and more. An Asaan website opens in the browser or the preview by itself
+- **Stop, Restart and running time**: while a program runs, the Run button is a Stop button (`Shift+F5`), and Restart beside it (`Ctrl+Shift+F5`) starts the program again. The terminal shows how long the program has been running, and after that how long it took and whether it failed or was stopped. What it printed stays. This also works for commands you type yourself
+- **Updates**: Klyntiq asks GitHub for a new release every few hours. The version you have is at the top right, and the **Check updates** button next to it looks for a new one right away. When there is a new version, it turns into a blue **Update** button in every window. One click and Klyntiq downloads the setup, checks that it is the right file (SHA-256), installs it and opens again with your files and unsaved text. It only asks first when a program in a terminal or the server would be stopped. Settings > About has a switch to turn the check off, and a button to check now
 - **Feedback** button at the top right and in the left bar: write about a problem or an idea without leaving Klyntiq. Only when you press Send, it sends your text, your email if you gave one, and the Klyntiq and Windows versions to the maker's private Google Sheet. The maker's phone alert goes through ntfy.sh and only says that there is new feedback
 - Keeps the encoding and line endings of every file, and warns when another program changed it
 
@@ -73,8 +74,9 @@ Not included: extensions, debugger, language servers.
 | `src/feedback.c` | Feedback box |
 | `src/update.c` | Looking for a new version and installing it |
 | `src/net.c` | Web requests for feedback and updates |
-| `src/version.h` | The version. Release it on GitHub with the same number, for example `v0.7` |
+| `src/version.h` | The version. Release it on GitHub with the same number, for example `v0.9` |
 | `src/term.c` | Terminal |
+| `src/running.c` | How long programs run, Stop and Restart |
 | `src/git.c` | Git marks and the branch name |
 | `src/tools.c` | Git, Docker and Redis commands |
 | `src/apps.c` | Running and building apps, the Android emulator and USB tools |
